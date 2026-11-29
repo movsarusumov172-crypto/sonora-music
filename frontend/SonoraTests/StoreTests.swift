@@ -47,7 +47,9 @@ final class ImportServiceTests: XCTestCase {
 
         try await waitUntil { service.phase(for: self.result)?.isActive == false }
         XCTAssertEqual(service.phase(for: result), .completed(trackID: trackID))
-        XCTAssertEqual(importedTrackID, trackID, "медиатека обновляется до статуса «готово»")
+        // Медиатека обновляется следом за статусом «готово» и не задерживает его.
+        try await waitUntil { importedTrackID != nil }
+        XCTAssertEqual(importedTrackID, trackID)
     }
 
     func testDirectLinkIsSentToBackend() async throws {
@@ -157,6 +159,27 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.actionError, "«Трек 1» уже есть в плейлисте «Вечер».")
     }
 
+    func testRefreshRequestedDuringLoadingRunsAgain() async throws {
+        let tracks = TestData.tracks(2)
+        let calls = Counter()
+        let api = TestMusicAPI()
+        api.onTracks = { _, _ in
+            _ = calls.increment()
+            try await Task.sleep(nanoseconds: 50_000_000)
+            return TestData.page(tracks)
+        }
+        let store = LibraryStore(api: api, snapshotURL: nil)
+
+        async let firstRefresh: Void = store.refresh()
+        try await Task.sleep(nanoseconds: 10_000_000)
+        // Второй импорт закончился, пока медиатека ещё грузится.
+        await store.refresh()
+        await firstRefresh
+
+        XCTAssertEqual(calls.current, 2, "отложенное обновление должно выполниться")
+        XCTAssertEqual(store.loadState, .loaded)
+    }
+
     func testRefreshFailureIsReported() async {
         let api = TestMusicAPI()
         api.onTracks = { _, _ in throw APIError.unauthorized }
@@ -179,6 +202,12 @@ final class Counter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         value += 1
+        return value
+    }
+
+    var current: Int {
+        lock.lock()
+        defer { lock.unlock() }
         return value
     }
 }

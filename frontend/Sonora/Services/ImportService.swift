@@ -30,15 +30,18 @@ struct UploadItem: Identifiable, Equatable, Sendable {
 @MainActor
 @Observable
 final class ImportService {
-    static let defaultPollInterval: Duration = .seconds(2)
+    /// Контракт советует опрашивать ход импорта раз в 1–2 секунды; чаще — быстрее
+    /// видно, что песня готова.
+    static let defaultPollInterval: Duration = .seconds(1)
     static let maxConsecutivePollFailures = 5
 
     /// Состояние импорта по ключу `source:source_id` или ключу загрузки файла.
     private(set) var phases: [String: ImportPhase] = [:]
     private(set) var uploads: [UploadItem] = []
 
-    /// Вызывается, когда трек появился на сервере, до того как импорт станет «готов».
-    /// Здесь обновляется медиатека, чтобы трек сразу можно было включить.
+    /// Вызывается сразу после того, как импорт стал «готов». Здесь обновляется медиатека;
+    /// трек при этом уже можно включить — экраны берут его с сервера, если в медиатеке
+    /// его ещё нет.
     @ObservationIgnored var onTrackImported: (@MainActor (UUID) async -> Void)?
 
     @ObservationIgnored private let api: MusicAPI
@@ -109,6 +112,14 @@ final class ImportService {
         uploads.contains { $0.id == key }
     }
 
+    /// Забывает завершённый импорт: например, песню потом удалили с сервера, и её нужно
+    /// импортировать заново. Идущий импорт не трогает.
+    func forgetImport(of result: SearchResult) {
+        let key = result.importKey
+        guard phases[key]?.isActive != true else { return }
+        phases[key] = nil
+    }
+
     func cancelAll() {
         pollingTasks.values.forEach { $0.cancel() }
         pollingTasks = [:]
@@ -169,8 +180,12 @@ final class ImportService {
                 phases[key] = .failed(message: "Сервер завершил импорт, но не указал трек.")
                 return true
             }
-            await onTrackImported?(trackID)
+            // Сначала «готово»: песню уже можно слушать и скачивать. Медиатека
+            // обновляется следом и не задерживает пользователя.
             phases[key] = .completed(trackID: trackID)
+            if let onTrackImported {
+                Task { await onTrackImported(trackID) }
+            }
             return true
         }
     }

@@ -7,12 +7,22 @@ import SwiftUI
 struct DiscoverShelvesView: View {
     @Environment(DiscoverStore.self) private var discover
     @Environment(ListeningProfileStore.self) private var profile
+    /// Открытая песня. Плеер показывается отсюда, а не из плитки: если подборка
+    /// обновится и плитка исчезнет, открытый плеер не закроется.
+    @State private var openedSong: OpenedYouTubeSong?
 
     var body: some View {
-        ForEach(rankedCategories) { category in
-            if let items = discover.items[category.id], !items.isEmpty {
-                DiscoverShelf(category: category, items: items)
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            ForEach(rankedCategories) { category in
+                if let items = discover.items[category.id], !items.isEmpty {
+                    DiscoverShelf(category: category, items: items) { song in
+                        openedSong = OpenedYouTubeSong(result: song, queue: items)
+                    }
+                }
             }
+        }
+        .fullScreenCover(item: $openedSong) { song in
+            YouTubePlayerSheet(result: song.result, in: song.queue)
         }
     }
 
@@ -25,6 +35,7 @@ struct DiscoverShelvesView: View {
 struct DiscoverShelf: View {
     let category: DiscoverCategory
     let items: [SearchResult]
+    let onOpen: (SearchResult) -> Void
 
     /// Сколько песен показываем в сетке на главной.
     static let tileCount = 4
@@ -41,7 +52,9 @@ struct DiscoverShelf: View {
             }
             LazyVGrid(columns: columns, spacing: Spacing.small) {
                 ForEach(Array(items.prefix(Self.tileCount))) { item in
-                    DiscoverSongTile(result: item, categoryID: category.id)
+                    DiscoverSongTile(result: item, categoryID: category.id) {
+                        onOpen(item)
+                    }
                 }
             }
             .padding(.horizontal, Spacing.medium)
@@ -53,9 +66,9 @@ struct DiscoverShelf: View {
 struct DiscoverSongTile: View {
     let result: SearchResult
     let categoryID: String
+    let onOpen: () -> Void
 
     @Environment(ListeningProfileStore.self) private var profile
-    @State private var isPlayerPresented = false
 
     var body: some View {
         Button(action: openPlayer) {
@@ -87,15 +100,19 @@ struct DiscoverSongTile: View {
         .contextMenu {
             YouTubeResultMenuItems(result: result, onListen: openPlayer)
         }
-        .fullScreenCover(isPresented: $isPlayerPresented) {
-            YouTubePlayerSheet(result: result)
-        }
     }
 
     private func openPlayer() {
         profile.recordYouTubePlay(result, categoryID: categoryID)
-        isPlayerPresented = true
+        onOpen()
     }
+}
+
+/// Песня YouTube, открытая из подборки, и её подборка — чтобы в плеере можно было листать.
+struct OpenedYouTubeSong: Identifiable {
+    let id = UUID()
+    let result: SearchResult
+    let queue: [SearchResult]
 }
 
 /// Полный список подборки: те же песни, что и в сетке, но без обрезки.
@@ -106,7 +123,7 @@ struct DiscoverCategoryView: View {
     var body: some View {
         List {
             ForEach(items) { item in
-                SearchResultRow(result: item, categoryID: category.id)
+                SearchResultRow(result: item, categoryID: category.id, queue: items)
             }
         }
         .listStyle(.plain)

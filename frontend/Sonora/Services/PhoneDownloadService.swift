@@ -27,6 +27,7 @@ final class PhoneDownloadService {
     /// Как часто проверяется ход импорта и сохранения: это локальное состояние,
     /// сеть здесь не опрашивается.
     static let checkInterval: Duration = .milliseconds(400)
+    static let notFoundStatus = 404
 
     private(set) var phases: [String: Phase] = [:]
 
@@ -49,6 +50,10 @@ final class PhoneDownloadService {
     }
 
     func phase(for result: SearchResult) -> Phase? {
+        if case .saved(let trackID)? = phases[result.importKey], !offline.isSaved(trackID) {
+            // Файл удалили в «На устройстве» — песню снова можно скачать.
+            return nil
+        }
         if let phase = phases[result.importKey] {
             return phase
         }
@@ -74,8 +79,7 @@ final class PhoneDownloadService {
     private func run(_ result: SearchResult, key: String) async {
         defer { tasks[key] = nil }
         do {
-            let trackID = try await serverTrackID(for: result, key: key)
-            let track = try await resolveTrack(trackID)
+            let track = try await serverTrack(for: result, key: key)
             try await saveToPhone(track, key: key)
             phases[key] = .saved(trackID: track.id)
         } catch is CancellationError {
@@ -84,6 +88,17 @@ final class PhoneDownloadService {
             phases[key] = .failed(
                 message: "Не удалось скачать «\(result.title)»: \(error.localizedDescription)"
             )
+        }
+    }
+
+    /// Песня на сервере. Если после прошлого импорта её удалили (404), импортируем заново.
+    private func serverTrack(for result: SearchResult, key: String) async throws -> Track {
+        let trackID = try await serverTrackID(for: result, key: key)
+        do {
+            return try await resolveTrack(trackID)
+        } catch APIError.server(Self.notFoundStatus, _, _) where !result.availableLocally {
+            imports.forgetImport(of: result)
+            return try await resolveTrack(serverTrackID(for: result, key: key))
         }
     }
 
@@ -105,8 +120,11 @@ final class PhoneDownloadService {
                 throw PhoneDownloadError(message: message)
             case .processing(let progress)?:
                 phases[key] = .processing(progress: progress)
-            case .requesting?, .queued?, nil:
+            case .requesting?, .queued?:
                 phases[key] = .preparing
+            case nil:
+                // Импорт запущен выше, и пропасть его состояние может только при отмене.
+                throw PhoneDownloadError(message: "Импорт прерван. Попробуйте ещё раз.")
             }
             try await Task.sleep(for: Self.checkInterval)
         }

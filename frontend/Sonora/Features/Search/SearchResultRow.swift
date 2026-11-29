@@ -5,6 +5,8 @@ struct SearchResultRow: View {
     let result: SearchResult
     /// Подборка, из которой открыли песню: попадает в профиль прослушиваний.
     var categoryID: String?
+    /// Соседние песни YouTube: в плеере их можно листать.
+    var queue: [SearchResult] = []
 
     @Environment(ImportService.self) private var imports
     @Environment(LibraryStore.self) private var library
@@ -17,6 +19,16 @@ struct SearchResultRow: View {
     @State private var playError: String?
 
     var body: some View {
+        // Плеер YouTube висит на общем контейнере: когда сервер закончит импорт, строка
+        // сменит вид, но открытый плеер при этом не закроется.
+        rowBody
+            .fullScreenCover(isPresented: $isYouTubePlayerPresented) {
+                YouTubePlayerSheet(result: result, in: queue)
+            }
+    }
+
+    @ViewBuilder
+    private var rowBody: some View {
         if let trackID = playableTrackID {
             Button {
                 play(trackID)
@@ -26,26 +38,22 @@ struct SearchResultRow: View {
             .buttonStyle(.plain)
             .accessibilityHint("Воспроизвести")
         } else if isYouTubeResult {
-            Button {
-                profile.recordYouTubePlay(result, categoryID: categoryID)
-                isYouTubePlayerPresented = true
-            } label: {
+            Button(action: openYouTubePlayer) {
                 rowContent(trailing: youTubeIndicator)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Слушать во встроенном плеере YouTube")
             .contextMenu {
-                YouTubeResultMenuItems(result: result) {
-                    profile.recordYouTubePlay(result, categoryID: categoryID)
-                    isYouTubePlayerPresented = true
-                }
-            }
-            .fullScreenCover(isPresented: $isYouTubePlayerPresented) {
-                YouTubePlayerSheet(result: result)
+                YouTubeResultMenuItems(result: result, onListen: openYouTubePlayer)
             }
         } else {
             rowContent(trailing: importControl)
         }
+    }
+
+    private func openYouTubePlayer() {
+        profile.recordYouTubePlay(result, categoryID: categoryID)
+        isYouTubePlayerPresented = true
     }
 
     /// Результаты YouTube слушаются во встроенном плеере YouTube, без скачивания.

@@ -16,6 +16,7 @@ let package = Package(
                 "Models",
                 "Networking",
                 "Core/Formatting.swift",
+                "Core/DownloadProgressCurve.swift",
                 "Playback/QueueManager.swift",
                 "Playback/PlaybackSync.swift",
                 "Storage/DiskCachePolicy.swift",

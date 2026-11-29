@@ -97,7 +97,7 @@ struct YouTubeQuickSearchSheet: View {
     private var resultsList: some View {
         List {
             ForEach(model.results) { result in
-                SearchResultRow(result: result)
+                SearchResultRow(result: result, queue: model.results)
             }
         }
         .listStyle(.plain)

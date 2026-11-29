@@ -143,7 +143,7 @@ struct SearchView: View {
             if !youtube.isEmpty {
                 Section {
                     ForEach(youtube) { result in
-                        SearchResultRow(result: result)
+                        SearchResultRow(result: result, queue: youtube)
                     }
                 } header: {
                     Text("YouTube")

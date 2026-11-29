@@ -32,6 +32,7 @@ final class LibraryStore {
     var actionError: String?
 
     @ObservationIgnored private var tracksByID: [UUID: Track] = [:]
+    @ObservationIgnored private var hasPendingRefresh = false
     @ObservationIgnored private let api: MusicAPI
     @ObservationIgnored private let snapshotURL: URL?
 
@@ -51,8 +52,23 @@ final class LibraryStore {
     // MARK: - Загрузка
 
     func refresh() async {
-        guard loadState != .loading else { return }
+        guard loadState != .loading else {
+            // Запрос пришёл во время загрузки (например, второй импорт закончился сразу
+            // за первым) — повторим после неё, иначе новая песня не появится.
+            hasPendingRefresh = true
+            return
+        }
         loadState = .loading
+        await loadFromServer()
+        // Если загрузку отменили (ушли с экрана), отложенный запрос не теряем:
+        // он выполнится при следующем обновлении.
+        if hasPendingRefresh && !Task.isCancelled {
+            hasPendingRefresh = false
+            await refresh()
+        }
+    }
+
+    private func loadFromServer() async {
         let api = self.api
         do {
             async let loadedTracks = api.fetchAllPages { limit, offset in
