@@ -43,7 +43,19 @@ class Category:
 
 
 CATEGORIES = (
-    Category("ru_hits", "Русские хиты", "ru", "hits", "хиты официальный клип", "RU", "ru"),
+    Category(
+        "miyagi",
+        "Miyagi & Andy Panda",
+        "ru",
+        "hits",
+        "Miyagi Andy Panda official",
+        "RU",
+        "ru",
+    ),
+    Category(
+        "ru_hits", "Русские хиты", "ru", "hits",
+        "современный русский рэп хиты официальный клип", "RU", "ru",
+    ),
     Category(
         "foreign_hits",
         "Зарубежные хиты",
@@ -153,6 +165,12 @@ def fetch_category_items(category: Category) -> list[dict]:
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
         raise HTTPException(503, f"Не удалось получить подборку «{category.title}»") from error
 
+    if category.id == "miyagi":
+        videos = [
+            video for video in videos
+            if any(name in video["snippet"].get("title", "").casefold()
+                   for name in ("miyagi", "мияги"))
+        ]
     items = select_songs(videos, durations)
     return items
 

@@ -133,3 +133,32 @@ def test_categories_use_queries_that_return_songs():
         assert "официальный клип" in category.query or "official" in category.query
         assert category.region_code in {"RU", "US"}
         assert category.relevance_language in {"ru", "en"}
+
+
+def test_miyagi_category_filters_unrelated_results(monkeypatch):
+    import httpx
+
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "youtube_api_key", "test-key")
+
+    def respond(request):
+        if request.url.path.endswith("/search"):
+            return httpx.Response(200, json={"items": [
+                {"id": {"videoId": "abcdefghijk"},
+                 "snippet": {"title": "Miyagi - Song", "channelTitle": "Hajime"}},
+                {"id": {"videoId": "lmnopqrstuv"},
+                 "snippet": {"title": "Unrelated song", "channelTitle": "Other"}},
+            ]})
+        return httpx.Response(200, json={"items": [
+            {"id": video_id, "contentDetails": {"duration": "PT3M"}}
+            for video_id in ("abcdefghijk", "lmnopqrstuv")
+        ]})
+
+    transport = httpx.MockTransport(respond)
+    original_client = httpx.Client
+    monkeypatch.setattr(
+        discover.httpx, "Client", lambda **kwargs: original_client(transport=transport, **kwargs)
+    )
+    results = discover.fetch_category_items(discover.get_category("miyagi"))
+    assert [item["source_id"] for item in results] == ["abcdefghijk"]
