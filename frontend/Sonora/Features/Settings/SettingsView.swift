@@ -7,6 +7,10 @@ struct SettingsView: View {
     @Environment(\.appDependencies) private var dependencies
     @State private var addressText = ""
     @State private var tokenText = ""
+    @AppStorage("settings.localAddress") private var localAddress = ""
+    @AppStorage("settings.vpsAddress") private var vpsAddress =
+        "https://saverstt.ru/youtubemusicapp"
+    @AppStorage("settings.serverProfile") private var serverProfile = "local"
     @State private var saveError: String?
     @State private var isConfirmingTokenRemoval = false
 
@@ -49,7 +53,10 @@ struct SettingsView: View {
             .navigationTitle("Настройки")
             .dismissesKeyboard()
             .onAppear {
-                addressText = settings.serverAddress
+                if serverProfile == "local" && localAddress.isEmpty {
+                    localAddress = settings.serverAddress
+                }
+                addressText = serverProfile == "local" ? localAddress : vpsAddress
             }
         }
     }
@@ -58,6 +65,22 @@ struct SettingsView: View {
 
     private var connectionSection: some View {
         Section {
+            Picker("Сервер", selection: $serverProfile) {
+                Text("Домашний").tag("local")
+                Text("VPS").tag("vps")
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: serverProfile) { oldProfile, newProfile in
+                if oldProfile == "local" {
+                    localAddress = addressText
+                } else {
+                    vpsAddress = addressText
+                }
+                addressText = newProfile == "local" ? localAddress : vpsAddress
+                if !addressText.isEmpty { saveAndCheck() }
+            }
+            LabeledContent("Текущий адрес", value: settings.serverAddress.isEmpty
+                ? "Не подключён" : settings.serverAddress)
             TextField("https://music.example.com", text: $addressText)
                 .keyboardType(.URL)
                 .textContentType(.URL)
@@ -124,6 +147,11 @@ struct SettingsView: View {
         do {
             try settings.saveConnection(address: addressText, token: tokenText)
             addressText = settings.serverAddress
+            if serverProfile == "local" {
+                localAddress = addressText
+            } else {
+                vpsAddress = addressText
+            }
             tokenText = ""
             saveError = nil
         } catch {
