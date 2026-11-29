@@ -1,6 +1,9 @@
 import XCTest
 @testable import Sonora
 
+// Методы классов @MainActor объявляем только async: SwiftPM на Linux собирает список
+// тестов приведением типа, и синхронный @MainActor-метод роняет весь прогон.
+
 /// Профиль прослушиваний: что и откуда слушает пользователь.
 @MainActor
 final class ListeningProfileTests: XCTestCase {
@@ -17,7 +20,7 @@ final class ListeningProfileTests: XCTestCase {
         mood: "hits"
     )
 
-    func testPlayFromCategoryOutweighsPlainLanguageMatch() {
+    func testPlayFromCategoryOutweighsPlainLanguageMatch() async {
         var profile = ListeningProfile()
         profile.recordPlay(categoryID: "ru_hits", language: .ru)
         profile.recordPlay(categoryID: nil, language: .foreign)
@@ -28,7 +31,7 @@ final class ListeningProfileTests: XCTestCase {
         XCTAssertEqual(ranked.map(\.id), ["ru_hits", "foreign_hits"])
     }
 
-    func testOrderOfServerIsKeptWhenScoresAreEqual() {
+    func testOrderOfServerIsKeptWhenScoresAreEqual() async {
         var profile = ListeningProfile()
         profile.recordPlay(categoryID: nil, language: .ru)
 
@@ -37,12 +40,12 @@ final class ListeningProfileTests: XCTestCase {
         XCTAssertEqual(ranked.map(\.id), ["ru_hits", "foreign_hits"])
     }
 
-    func testLanguageIsDetectedByCyrillicInTitle() {
+    func testLanguageIsDetectedByCyrillicInTitle() async {
         XCTAssertEqual(MusicLanguage.detect(title: "Кино", artist: "Группа"), .ru)
         XCTAssertEqual(MusicLanguage.detect(title: "Yellow", artist: "Coldplay"), .foreign)
     }
 
-    func testStoreKeepsCategoryOfLastPlay() throws {
+    func testStoreKeepsCategoryOfLastPlay() async throws {
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("listening-profile-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: fileURL) }
