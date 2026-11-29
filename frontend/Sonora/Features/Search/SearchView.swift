@@ -31,7 +31,9 @@ struct SearchView: View {
                 )
                 .onSubmit(of: .search) {
                     search.submit()
+                    Keyboard.dismiss()
                 }
+                .dismissesKeyboard()
         }
     }
 
@@ -64,10 +66,15 @@ struct SearchView: View {
         case .idle:
             if search.trimmedQuery.isEmpty {
                 SearchHistoryList()
+            } else {
+                // Ждём паузы в наборе текста: место под результаты, которое убирает клавиатуру.
+                Color.clear
+                    .dismissesKeyboardOnTap()
             }
         case .loading:
             ProgressView("Ищем")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .dismissesKeyboardOnTap()
         case .failed(let message):
             ContentUnavailableView {
                 Label("Поиск не удался", systemImage: "exclamationmark.triangle")
@@ -76,9 +83,11 @@ struct SearchView: View {
             } actions: {
                 Button("Повторить") { search.retry() }
             }
+            .dismissesKeyboardOnTap()
         case .loaded(let library, let catalog):
             if library.isEmpty && catalog.isEmpty {
                 ContentUnavailableView.search(text: search.trimmedQuery)
+                    .dismissesKeyboardOnTap()
             } else {
                 resultsList(library: library, catalog: catalog)
             }
@@ -107,7 +116,6 @@ struct SearchView: View {
             }
         }
         .listStyle(.plain)
-        .scrollDismissesKeyboard(.immediately)
     }
 }
 
@@ -122,6 +130,7 @@ private struct SearchHistoryList: View {
                 systemImage: "magnifyingglass",
                 description: Text("Ищите в своей медиатеке на VPS и во внешнем каталоге.")
             )
+            .dismissesKeyboardOnTap()
         } else {
             List {
                 Section {
@@ -198,6 +207,7 @@ private struct DirectImportSheet: View {
             }
             .navigationTitle("Импорт по ссылке")
             .navigationBarTitleDisplayMode(.inline)
+            .dismissesKeyboard()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Готово") { dismiss() }

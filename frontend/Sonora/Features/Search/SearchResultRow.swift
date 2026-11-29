@@ -10,6 +10,7 @@ struct SearchResultRow: View {
     @Environment(AudioPlaybackManager.self) private var playback
     @State private var isOpening = false
     @State private var playError: String?
+    @State private var showYouTubePlayer = false
 
     var body: some View {
         if let trackID = playableTrackID {
@@ -127,6 +128,17 @@ struct SearchResultRow: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .accessibilityLabel("Импортировать «\(result.title)» на сервер")
+        } else if result.source == "youtube" {
+            Button {
+                showYouTubePlayer = true
+            } label: {
+                Label("Смотреть", systemImage: "play.rectangle")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .sheet(isPresented: $showYouTubePlayer) {
+                YouTubePlayerSheet(videoID: result.sourceID)
+            }
         } else {
             Text("Недоступно")
                 .font(.caption)

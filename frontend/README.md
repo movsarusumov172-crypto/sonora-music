@@ -37,10 +37,10 @@ Workflow: [`../.github/workflows/ios-frontend.yml`](../.github/workflows/ios-fro
 2. **Actions → iOS frontend → Run workflow.** Запуск только вручную, чтобы не тратить
    минуты macOS на каждый коммит.
 3. Сначала идёт дешёвая Linux-задача: проверка синтаксиса всех файлов, отчёт форматтера,
-   сборка и unit-тесты ядра. Только если она прошла, запускается сборка на `macos-15`
-   с Xcode 16.4.
+   сборка и unit-тесты ядра. Только если она прошла, запускается сборка на `macos-26`
+   с Xcode 26.6.
 4. Готовый файл — артефакт **Sonora-unsigned-ipa** (`Sonora-unsigned.ipa`, без подписи).
-5. Галочка «прогнать unit-тесты в симуляторе» дополнительно запускает тесты на iPhone 16
+5. Галочка «прогнать unit-тесты в симуляторе» дополнительно запускает тесты на iPhone 17
    (iOS-симулятор). Это дольше.
 
 ### Установка на iPhone с Windows
@@ -53,7 +53,8 @@ Workflow: [`../.github/workflows/ios-frontend.yml`](../.github/workflows/ios-fro
 
 ## Сборка на Mac в Xcode
 
-1. Откройте `Sonora.xcodeproj` (Xcode 16 или новее).
+1. Откройте `Sonora.xcodeproj` в Xcode 26 или новее: с SDK iOS 26 интерфейс получает
+   системный Liquid Glass.
 2. Target **Sonora → Signing & Capabilities:** выберите свою команду (Team).
    Bundle ID `dev.sonora.app` — заготовка, замените его на свой.
 3. Подключите iPhone и нажмите Run. Тесты — `⌘U`.

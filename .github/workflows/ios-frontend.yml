@@ -21,7 +21,7 @@ jobs:
   preflight:
     name: Linux — синтаксис, ядро и тесты
     runs-on: ubuntu-latest
-    container: swift:6.1-noble
+    container: swift:6.3-noble
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -54,13 +54,14 @@ jobs:
   ios:
     name: macOS — сборка приложения
     needs: preflight
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Выбор Xcode 16.4
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      # Xcode 26: SDK iOS 26 даёт системный дизайн Liquid Glass. Минимальная iOS остаётся 17.
+      - name: Выбор Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
 
       - name: Версии
         run: xcodebuild -version
@@ -100,6 +101,6 @@ jobs:
           xcodebuild test \
             -project Sonora.xcodeproj \
             -scheme Sonora \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
             -derivedDataPath build/TestDerivedData \
             CODE_SIGNING_ALLOWED=NO

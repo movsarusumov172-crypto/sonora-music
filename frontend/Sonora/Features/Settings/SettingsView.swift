@@ -47,6 +47,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Настройки")
+            .dismissesKeyboard()
             .onAppear {
                 addressText = settings.serverAddress
             }
@@ -118,6 +119,7 @@ struct SettingsView: View {
     }
 
     private func saveAndCheck() {
+        Keyboard.dismiss()
         let previousConnection = settings.connection
         do {
             try settings.saveConnection(address: addressText, token: tokenText)

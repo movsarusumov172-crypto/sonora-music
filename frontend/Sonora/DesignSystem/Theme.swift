@@ -10,11 +10,14 @@ enum Spacing {
     static let xLarge: CGFloat = 32
 }
 
+/// Скругления в духе iOS 26: крупнее, чем в прежних версиях системы.
 enum CornerRadius {
-    static let small: CGFloat = 6
-    static let medium: CGFloat = 10
-    static let large: CGFloat = 16
-    static let xLarge: CGFloat = 22
+    static let small: CGFloat = 8
+    static let medium: CGFloat = 14
+    static let large: CGFloat = 22
+    static let xLarge: CGFloat = 28
+    /// Радиус больше половины высоты любой плашки — получается капсула.
+    static let pill: CGFloat = 999
 }
 
 /// Размеры обложек в точках.
@@ -26,6 +29,30 @@ enum ArtworkSize {
     static let header: CGFloat = 220
     /// Большая обложка плеера ограничена, чтобы на iPad и в ландшафте не занимать весь экран.
     static let playerMaximum: CGFloat = 420
+}
+
+extension View {
+    /// Плавающий элемент поверх содержимого: системное стекло Liquid Glass на iOS 26+,
+    /// материал на более старых версиях.
+    @ViewBuilder
+    func floatingGlassBackground(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.thinMaterial, in: shape)
+        }
+    }
+
+    /// Вторичные кнопки: системный стиль `.glass` на iOS 26+, `.bordered` раньше.
+    @ViewBuilder
+    func glassButtonStyle() -> some View {
+        if #available(iOS 26.0, *) {
+            buttonStyle(.glass)
+        } else {
+            buttonStyle(.bordered)
+        }
+    }
 }
 
 extension Animation {

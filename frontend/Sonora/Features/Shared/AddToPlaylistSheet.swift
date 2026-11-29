@@ -33,6 +33,7 @@ struct AddToPlaylistSheet: View {
             }
             .navigationTitle("В плейлист")
             .navigationBarTitleDisplayMode(.inline)
+            .dismissesKeyboard()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }

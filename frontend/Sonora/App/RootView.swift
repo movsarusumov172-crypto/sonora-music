@@ -57,6 +57,7 @@ struct RootView: View {
                 .tabItem { Label("Настройки", systemImage: "gearshape.fill") }
                 .tag(AppTab.settings)
         }
+        .systemMiniPlayer(onExpand: expandPlayer)
     }
 
     private var banners: some View {

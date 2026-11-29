@@ -61,6 +61,7 @@ struct SongsListView: View {
         .listStyle(.plain)
         .navigationTitle(title)
         .searchable(text: $filterText, prompt: "Фильтр")
+        .dismissesKeyboard()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if allowsSorting {

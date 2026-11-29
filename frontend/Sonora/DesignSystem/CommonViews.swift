@@ -60,7 +60,7 @@ struct ErrorBanner: View {
             }
         }
         .padding(Spacing.small)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
+        .floatingGlassBackground(cornerRadius: CornerRadius.medium)
         .padding(.horizontal, Spacing.medium)
     }
 }
@@ -72,7 +72,7 @@ struct OfflineBanner: View {
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, Spacing.small)
             .padding(.vertical, Spacing.xxSmall)
-            .background(.thinMaterial, in: Capsule())
+            .floatingGlassBackground(cornerRadius: CornerRadius.pill)
     }
 }
 
@@ -102,7 +102,7 @@ struct PlayShuffleButtons: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .buttonStyle(.bordered)
+        .glassButtonStyle()
         .controlSize(.large)
         .font(.body.weight(.semibold))
     }
