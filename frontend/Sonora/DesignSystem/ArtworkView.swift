@@ -75,9 +75,15 @@ struct ArtworkView: View {
 
 extension ArtworkView {
     init(track: Track, pointSize: CGFloat, cornerRadius: CGFloat = CornerRadius.small) {
+        let youtubeArtwork: String?
+        if track.source == "youtube", let id = track.sourceID, YouTubeVideoID.isValid(id) {
+            youtubeArtwork = "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"
+        } else {
+            youtubeArtwork = nil
+        }
         self.init(
             key: .track(track.id),
-            urlString: track.artworkURL,
+            urlString: track.artworkURL ?? youtubeArtwork,
             pointSize: pointSize,
             cornerRadius: cornerRadius
         )

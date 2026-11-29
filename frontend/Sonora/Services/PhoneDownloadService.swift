@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 /// Скачивание песни из YouTube на телефон: сервер импортирует её в медиатеку,
 /// затем файл сохраняется на устройство.
@@ -36,6 +37,7 @@ final class PhoneDownloadService {
     @ObservationIgnored private let offline: OfflineStorageManager
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private let api: MusicAPI
+    @ObservationIgnored private let artworkCache: ArtworkCache
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var batchQueue: [SearchResult] = []
     @ObservationIgnored private var batchTask: Task<Void, Never>?
@@ -44,16 +46,23 @@ final class PhoneDownloadService {
         imports: ImportService,
         offline: OfflineStorageManager,
         library: LibraryStore,
-        api: MusicAPI
+        api: MusicAPI,
+        artworkCache: ArtworkCache
     ) {
         self.imports = imports
         self.offline = offline
         self.library = library
         self.api = api
+        self.artworkCache = artworkCache
     }
 
     func phase(for result: SearchResult) -> Phase? {
         if queuedKeys.contains(result.importKey) { return .preparing }
+        if let track = library.tracks.first(where: {
+            $0.source == result.source && $0.sourceID == result.sourceID && offline.isSaved($0.id)
+        }) {
+            return .saved(trackID: track.id)
+        }
         if case .saved(let trackID)? = phases[result.importKey], !offline.isSaved(trackID) {
             // Файл удалили в «На устройстве» — песню снова можно скачать.
             return nil
@@ -69,6 +78,10 @@ final class PhoneDownloadService {
     }
 
     func download(_ result: SearchResult) {
+        downloadSelected([result])
+    }
+
+    private func startDownload(_ result: SearchResult) {
         let key = result.importKey
         guard phase(for: result)?.isActive != true else { return }
         if case .saved? = phase(for: result) { return }
@@ -99,7 +112,7 @@ final class PhoneDownloadService {
         while !batchQueue.isEmpty && !Task.isCancelled {
             let result = batchQueue.removeFirst()
             queuedKeys.remove(result.importKey)
-            download(result)
+            startDownload(result)
             while phase(for: result)?.isActive == true && !Task.isCancelled {
                 do {
                     try await Task.sleep(for: Self.checkInterval)
@@ -117,6 +130,16 @@ final class PhoneDownloadService {
         do {
             let track = try await serverTrack(for: result, key: key)
             try await saveToPhone(track, key: key)
+            let artworkURL = (track.artworkURL ?? result.artworkURL).flatMap(URL.init(string:))
+            if let artworkURL {
+                do {
+                    try await artworkCache.saveOfflineArtwork(trackID: track.id, url: artworkURL)
+                } catch {
+                    Logger(subsystem: "dev.sonora", category: "downloads").error(
+                        "Не удалось сохранить обложку: \(error.localizedDescription, privacy: .public)"
+                    )
+                }
+            }
             phases[key] = .saved(trackID: track.id)
         } catch is CancellationError {
             phases[key] = nil

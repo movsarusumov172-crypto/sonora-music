@@ -35,6 +35,7 @@ actor ArtworkCache {
     static let expiredLinkStatus = 403
 
     private let directory: URL
+    private let offlineDirectory: URL?
     private let session: URLSession
     /// Память читается синхронно из интерфейса (cachedImage), без ожидания актора.
     nonisolated let memory = MemoryImageCache(costLimit: ArtworkCache.memoryCostLimitBytes)
@@ -42,9 +43,23 @@ actor ArtworkCache {
     private var urlRefresher: (@Sendable (ArtworkKey) async -> URL?)?
     private let logger = Logger(subsystem: "Sonora", category: "ArtworkCache")
 
-    init(directory: URL, session: URLSession = .shared) {
+    init(directory: URL, offlineDirectory: URL? = nil, session: URLSession = .shared) {
         self.directory = directory
+        self.offlineDirectory = offlineDirectory
         self.session = session
+    }
+
+    /// Отдельная копия не удаляется при очистке временного кеша.
+    func saveOfflineArtwork(trackID: UUID, url: URL?) async throws {
+        guard let offlineDirectory else { return }
+        let key = ArtworkKey.track(trackID)
+        guard let data = await imageData(for: key, url: url),
+              CGImageSourceCreateWithData(data as CFData, nil) != nil
+        else { throw ArtworkFetchError.badStatus(0) }
+        try FileManager.default.createDirectory(
+            at: offlineDirectory, withIntermediateDirectories: true
+        )
+        try data.write(to: offlineDirectory.appendingPathComponent(key.fileName), options: .atomic)
     }
 
     /// Обложка, уже лежащая в памяти. Нужна, чтобы при повторном показе экрана
@@ -94,6 +109,10 @@ actor ArtworkCache {
     // MARK: - Данные
 
     private func imageData(for key: ArtworkKey, url: URL?) async -> Data? {
+        if let offlineDirectory,
+           let data = readFromDisk(offlineDirectory.appendingPathComponent(key.fileName)) {
+            return data
+        }
         let fileURL = directory.appendingPathComponent(key.fileName)
         if let data = readFromDisk(fileURL) {
             return data

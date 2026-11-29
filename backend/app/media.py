@@ -1,11 +1,15 @@
 import hashlib
 import http.client
 import json
+import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
+
+import httpx
 
 from app.config import settings
 from app.database import Session
@@ -15,6 +19,44 @@ from app.storage_lock import serialize_storage, storage_lock
 
 class MediaProcessingError(Exception):
     pass
+
+
+logger = logging.getLogger(__name__)
+MAX_ARTWORK_BYTES = 5 * 1024 * 1024
+
+
+def save_youtube_artwork(video_id: str, checksum: str) -> str | None:
+    """Сохраняет миниатюру с фиксированного хоста YouTube без перенаправлений."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        return None
+    filename = checksum + ".jpg"
+    destination = settings.storage_dir / "artwork" / filename
+    temporary = settings.storage_dir / "temp" / (checksum + ".cover.part")
+    try:
+        with httpx.stream(
+            "GET", f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+            follow_redirects=False, timeout=15.0,
+        ) as response:
+            response.raise_for_status()
+            if not response.headers.get("content-type", "").lower().startswith("image/jpeg"):
+                return None
+            size = 0
+            with temporary.open("wb") as image:
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > MAX_ARTWORK_BYTES:
+                        raise MediaProcessingError("Обложка превышает допустимый размер")
+                    image.write(chunk)
+        with temporary.open("rb") as image:
+            if image.read(3) != b"\xff\xd8\xff":
+                return None
+        os.replace(temporary, destination)
+        return filename
+    except (httpx.HTTPError, OSError, MediaProcessingError) as error:
+        logger.warning("Не удалось сохранить обложку YouTube: %s", type(error).__name__)
+        return None
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 FORMATS = {
@@ -166,6 +208,8 @@ def process_upload(job_id: str):
             existing = db.query(Track).filter_by(sha256=checksum).first()
             if existing:
                 job.track_id = existing.id
+                if job.source == "youtube" and not existing.artwork_name:
+                    existing.artwork_name = save_youtube_artwork(job.source_id, checksum)
             else:
                 tags = {key.lower(): value for key, value in info["format"].get("tags", {}).items()}
                 filename = checksum + extension
@@ -211,6 +255,8 @@ def process_upload(job_id: str):
                     if artwork_temp.stat().st_size <= 5 * 1024 * 1024:
                         artwork_name = checksum + ".jpg"
                         os.replace(artwork_temp, settings.storage_dir / "artwork" / artwork_name)
+                if job.source == "youtube" and not artwork_name:
+                    artwork_name = save_youtube_artwork(job.source_id, checksum)
                 os.replace(output, target)
                 track = Track(
                     title=job.title or tags.get("title") or "Без названия",

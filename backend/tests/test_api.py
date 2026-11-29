@@ -667,6 +667,30 @@ def test_youtube_download_command_takes_stereo_aac_in_parallel(tmp_path):
     assert command[-2] == "--", "идентификатор не должен читаться как опция"
 
 
+def test_youtube_artwork_is_saved_from_fixed_host(monkeypatch, tmp_path):
+    import httpx
+
+    from app import media
+
+    monkeypatch.setattr(media.settings, "storage_dir", tmp_path)
+    media.ensure_storage()
+    requested = []
+
+    def respond(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, headers={"Content-Type": "image/jpeg"}, content=b"\xff\xd8\xffcover")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(media.httpx, "stream", client.stream)
+    try:
+        filename = media.save_youtube_artwork("abcdefghijk", "a" * 64)
+    finally:
+        client.close()
+    assert requested == ["https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"]
+    assert (tmp_path / "artwork" / filename).read_bytes() == b"\xff\xd8\xffcover"
+    assert media.save_youtube_artwork("invalid/id", "a" * 64) is None
+
+
 def test_public_youtube_playlist_returns_selected_metadata(client, monkeypatch):
     playlist = {
         "id": "PL1234567890",

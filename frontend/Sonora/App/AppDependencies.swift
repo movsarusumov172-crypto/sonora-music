@@ -42,7 +42,10 @@ final class AppDependencies {
         let locations = Self.makeLocations()
         let container = Self.makeModelContainer(inMemory: storeInMemory)
 
-        let artworkCache = ArtworkCache(directory: locations.artworkDirectory)
+        let artworkCache = ArtworkCache(
+            directory: locations.artworkDirectory,
+            offlineDirectory: locations.offlineDirectory.appendingPathComponent("artwork")
+        )
         let offline = OfflineStorageManager(
             modelContext: container.container.mainContext,
             api: api,
@@ -86,7 +89,8 @@ final class AppDependencies {
             imports: imports,
             offline: offline,
             library: library,
-            api: api
+            api: api,
+            artworkCache: artworkCache
         )
         playback = AudioPlaybackManager(
             dependencies: PlaybackDependencies(

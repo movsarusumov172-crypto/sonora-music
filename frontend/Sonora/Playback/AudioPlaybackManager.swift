@@ -87,6 +87,7 @@ final class AudioPlaybackManager {
     @ObservationIgnored var onTrackStarted: (@MainActor (Track) -> Void)?
 
     @ObservationIgnored private let player = AVPlayer()
+    @ObservationIgnored private let sessionAudioCache = SessionAudioCache()
     @ObservationIgnored private let dependencies: PlaybackDependencies
     @ObservationIgnored private let logger = Logger(subsystem: "Sonora", category: "Playback")
     @ObservationIgnored private var timeObserver: Any?
@@ -465,7 +466,12 @@ final class AudioPlaybackManager {
             return localURL
         }
         if let videoID = track.youtubeVideoID {
-            return try await dependencies.api.youtubeAudioLink(videoID: videoID).streamURL
+            if let cached = sessionAudioCache.file(for: videoID) {
+                return cached
+            }
+            let url = try await dependencies.api.youtubeAudioLink(videoID: videoID).streamURL
+            sessionAudioCache.cache(videoID: videoID, from: url)
+            return url
         }
         return try await dependencies.api.streamLink(trackID: track.id).streamURL
     }
