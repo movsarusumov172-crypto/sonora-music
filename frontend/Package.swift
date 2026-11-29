@@ -29,6 +29,7 @@ let package = Package(
                 "Services/PersonalRecommendations.swift",
                 "Features/Home/YouTubeQuickSearch.swift",
                 "Features/Search/SearchViewModel.swift",
+                "Features/Search/PlaylistTextParser.swift",
             ]
         ),
         .testTarget(

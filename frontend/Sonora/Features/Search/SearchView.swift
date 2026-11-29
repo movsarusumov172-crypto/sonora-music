@@ -26,6 +26,12 @@ struct SearchView: View {
                             "Режим поиска: \(searchModel.searchMode.title)"
                         )
                         Button {
+                            presentedSheet = .playlistImport
+                        } label: {
+                            Image(systemName: "text.badge.plus")
+                        }
+                        .accessibilityLabel("Импорт списка песен")
+                        Button {
                             presentedSheet = .directImport
                         } label: {
                             Image(systemName: "link")
@@ -35,6 +41,8 @@ struct SearchView: View {
                 }
                 .sheet(item: $presentedSheet) { sheet in
                     switch sheet {
+                    case .playlistImport:
+                        PlaylistImportSheet()
                     case .directImport:
                         DirectImportSheet()
                     case .youtubePlaylist(let playlistID):
@@ -69,12 +77,14 @@ struct SearchView: View {
     }
 
     private enum SearchSheet: Identifiable {
+        case playlistImport
         case directImport
         case youtubePlaylist(String)
         case deezerPlaylist(String)
 
         var id: String {
             switch self {
+            case .playlistImport: "playlist-import"
             case .directImport: "direct-import"
             case .youtubePlaylist(let playlistID): "youtube-playlist-\(playlistID)"
             case .deezerPlaylist(let playlistID): "deezer-playlist-\(playlistID)"

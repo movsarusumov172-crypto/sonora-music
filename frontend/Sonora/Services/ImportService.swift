@@ -47,6 +47,8 @@ final class ImportService {
     @ObservationIgnored private let api: MusicAPI
     @ObservationIgnored private let pollInterval: Duration
     @ObservationIgnored private var pollingTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var importQueue: [SearchResult] = []
+    @ObservationIgnored private var queueTask: Task<Void, Never>?
 
     init(api: MusicAPI, pollInterval: Duration = ImportService.defaultPollInterval) {
         self.api = api
@@ -59,6 +61,33 @@ final class ImportService {
 
     func startImport(_ result: SearchResult) {
         startImport(source: result.source, sourceID: result.sourceID)
+    }
+
+    /// Последовательная очередь не создаёт множество одновременных задач на сервере.
+    func enqueueImports(_ results: [SearchResult]) {
+        for result in results where result.canImport {
+            guard !importQueue.contains(where: { $0.importKey == result.importKey }),
+                  phase(for: result)?.isActive != true else { continue }
+            if case .completed? = phase(for: result) { continue }
+            importQueue.append(result)
+        }
+        guard queueTask == nil, !importQueue.isEmpty else { return }
+        queueTask = Task { await runImportQueue() }
+    }
+
+    private func runImportQueue() async {
+        defer { queueTask = nil }
+        while !importQueue.isEmpty && !Task.isCancelled {
+            let result = importQueue.removeFirst()
+            startImport(result)
+            while phase(for: result)?.isActive == true && !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: Self.defaultPollInterval)
+                } catch {
+                    return
+                }
+            }
+        }
     }
 
     func startDirectImport(url: URL) {
