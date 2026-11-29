@@ -116,6 +116,10 @@ actor MockAPIClient: MusicAPI {
 
     func similarArtists(artist: String, title: String) async throws -> [String] { [] }
 
+    func deezerPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await youtubePlaylist(id: id)
+    }
+
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
         return YouTubePlaylist(
             id: id,

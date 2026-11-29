@@ -64,7 +64,8 @@ final class YouTubeQuickSearchModel {
             state = .idle
             return
         }
-        guard SearchViewModel.youtubePlaylistID(from: text) == nil else {
+        guard SearchViewModel.youtubePlaylistID(from: text) == nil,
+              SearchViewModel.deezerPlaylistID(from: text) == nil else {
             state = .idle
             return
         }

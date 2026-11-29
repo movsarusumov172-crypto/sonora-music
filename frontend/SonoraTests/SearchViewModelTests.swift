@@ -4,6 +4,15 @@ import XCTest
 /// Поиск: источник и режим намерения уходят на сервер как есть.
 @MainActor
 final class SearchViewModelTests: XCTestCase {
+    func testRecognizesDeezerPlaylistLinks() async {
+        XCTAssertEqual(
+            SearchViewModel.deezerPlaylistID(from: "https://www.deezer.com/ru/playlist/908622995"),
+            "908622995"
+        )
+        XCTAssertNil(SearchViewModel.deezerPlaylistID(from: "https://evil.example/playlist/123"))
+        XCTAssertNil(SearchViewModel.deezerPlaylistID(from: "https://deezer.com/playlist/12abc"))
+    }
+
     func testSendsSourceAndModeToServer() async throws {
         let api = TestMusicAPI()
         var capturedSource: SearchSource?

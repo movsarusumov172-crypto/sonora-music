@@ -39,6 +39,8 @@ struct SearchView: View {
                         DirectImportSheet()
                     case .youtubePlaylist(let playlistID):
                         YouTubePlaylistSheet(playlistID: playlistID)
+                    case .deezerPlaylist(let playlistID):
+                        DeezerPlaylistSheet(playlistID: playlistID)
                     }
                 }
                 .searchable(
@@ -51,6 +53,10 @@ struct SearchView: View {
                         from: searchModel.query.trimmingCharacters(in: .whitespacesAndNewlines)
                     ) {
                         presentedSheet = .youtubePlaylist(playlistID)
+                    } else if let playlistID = SearchViewModel.deezerPlaylistID(
+                        from: searchModel.query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    ) {
+                        presentedSheet = .deezerPlaylist(playlistID)
                     } else {
                         search.submit()
                     }
@@ -63,11 +69,13 @@ struct SearchView: View {
     private enum SearchSheet: Identifiable {
         case directImport
         case youtubePlaylist(String)
+        case deezerPlaylist(String)
 
         var id: String {
             switch self {
             case .directImport: "direct-import"
             case .youtubePlaylist(let playlistID): "youtube-playlist-\(playlistID)"
+            case .deezerPlaylist(let playlistID): "deezer-playlist-\(playlistID)"
             }
         }
     }

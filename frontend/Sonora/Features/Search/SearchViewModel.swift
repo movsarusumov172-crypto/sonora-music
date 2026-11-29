@@ -103,6 +103,34 @@ final class SearchViewModel {
         return try await api.youtubePlaylist(id: playlistID)
     }
 
+    func deezerPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await api.deezerPlaylist(id: id)
+    }
+
+    func findPlaylistTrack(_ item: SearchResult) async throws -> [SearchResult] {
+        let page = try await api.search(
+            query: "\(item.artist) \(item.title)", source: .youtube,
+            searchMode: .all, limit: 10, offset: 0
+        )
+        return page.items
+    }
+
+    static func deezerPlaylistID(from value: String) -> String? {
+        guard let components = URLComponents(string: value),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              ["deezer.com", "www.deezer.com"].contains(host),
+              components.user == nil, components.password == nil else { return nil }
+        let parts = components.path.split(separator: "/")
+        guard let index = parts.firstIndex(of: "playlist"), index + 1 < parts.count else {
+            return nil
+        }
+        let id = String(parts[index + 1])
+        guard !id.isEmpty, id.count <= 20,
+              id.unicodeScalars.allSatisfy({ (48...57).contains($0.value) }) else { return nil }
+        return id
+    }
+
     static func youtubePlaylistID(from value: String) -> String? {
         guard let components = URLComponents(string: value),
               components.scheme?.lowercased() == "https",
@@ -127,7 +155,8 @@ final class SearchViewModel {
             state = .idle
             return
         }
-        guard Self.youtubePlaylistID(from: text) == nil else {
+        guard Self.youtubePlaylistID(from: text) == nil,
+              Self.deezerPlaylistID(from: text) == nil else {
             state = .idle
             return
         }
