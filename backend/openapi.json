@@ -3,7 +3,7 @@
   "info": {
     "title": "Personal Music API",
     "version": "1.0.0",
-    "description": "Shared contract for a private iOS music player and VPS. YouTube metadata only; authorized media imports."
+    "description": "Shared contract for a private iOS music player and music backend."
   },
   "servers": [
     {
@@ -141,7 +141,7 @@
             }
           }
         },
-        "description": "YouTube results provide metadata only. can_import=false unless a supported authorized provider explicitly permits import.",
+        "description": "Search the library and YouTube; available import sources are indicated by can_import.",
         "parameters": [
           {
             "name": "q",

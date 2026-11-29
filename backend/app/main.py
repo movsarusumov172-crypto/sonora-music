@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -569,12 +570,16 @@ def search(
 
 @app.post(PREFIX + "/imports", status_code=202)
 def import_from_provider(payload: ImportInput, db: Session = DB):
-    if payload.source != "direct_url":
-        raise HTTPException(403, "Импорт из этого источника не поддерживается или не разрешён")
-    try:
-        validate_url(payload.source_id)
-    except ImportErrorDetail as error:
-        raise HTTPException(403, str(error)) from error
+    if payload.source == "youtube":
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", payload.source_id):
+            raise HTTPException(422, "Некорректный идентификатор YouTube")
+    elif payload.source == "direct_url":
+        try:
+            validate_url(payload.source_id)
+        except ImportErrorDetail as error:
+            raise HTTPException(403, str(error)) from error
+    else:
+        raise HTTPException(403, "Источник импорта не поддерживается")
     if db.get_bind().dialect.name == "postgresql":
         digest = hashlib.sha256(payload.source_id.encode()).digest()
         lock_id = int.from_bytes(digest[:8], byteorder="big", signed=True)
@@ -606,8 +611,11 @@ def import_from_provider(payload: ImportInput, db: Session = DB):
     db.add(job)
     db.commit()
     try:
+        function = (
+            "app.media.process_youtube" if job.source == "youtube" else "app.media.process_import"
+        )
         Queue("audio", connection=Redis.from_url(settings.redis_url)).enqueue(
-            "app.media.process_import", job.id, job_timeout=1900
+            function, job.id, job_timeout=1900
         )
     except RedisError as error:
         db.delete(job)

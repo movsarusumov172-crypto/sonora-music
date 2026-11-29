@@ -22,11 +22,12 @@ def recover_jobs(queue: Queue) -> int:
                 job.error = "Временный файл отсутствует после перезапуска"
                 continue
             job.status = "queued"
-            function = (
-                "app.media.process_import"
-                if job.source == "direct_url"
-                else "app.media.process_upload"
-            )
+            functions = {
+                "direct_url": "app.media.process_import",
+                "youtube": "app.media.process_youtube",
+                "upload": "app.media.process_upload",
+            }
+            function = functions[job.source]
             queue.enqueue(function, job.id, job_timeout=1900)
             recovered += 1
         db.commit()

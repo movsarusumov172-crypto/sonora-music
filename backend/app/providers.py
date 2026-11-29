@@ -61,7 +61,7 @@ class YouTubeProvider(SearchProvider):
                     "source_url": f"https://www.youtube.com/watch?v={video_id}",
                     "track_id": None,
                     "available_locally": False,
-                    "can_import": False,
+                    "can_import": True,
                 }
             )
         return items, total

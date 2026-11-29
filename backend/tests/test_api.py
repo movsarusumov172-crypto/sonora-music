@@ -14,7 +14,10 @@ from app.models import Track
 
 
 @pytest.fixture(autouse=True)
-def reset_database():
+def reset_database(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "use_x_accel", False)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield
@@ -174,7 +177,7 @@ def test_search_history_and_delete(client, tmp_path):
 
 
 def test_import_is_denied_and_local_search_works(client):
-    response = client.post("/api/v1/imports", json={"source": "youtube", "source_id": "abc"})
+    response = client.post("/api/v1/imports", json={"source": "unsupported", "source_id": "abc"})
     assert response.status_code == 403
     assert (
         client.get("/api/v1/search", params={"q": "test", "source": "library"}).status_code == 200
@@ -526,7 +529,7 @@ def test_responses_match_shared_contract(client, tmp_path):
     check(client.get("/api/v1/playback/state"), "PlaybackState")
     check(client.get("/api/v1/storage"), "Storage")
     check(
-        client.post("/api/v1/imports", json={"source": "youtube", "source_id": "test"}),
+        client.post("/api/v1/imports", json={"source": "unsupported", "source_id": "test"}),
         "Error",
         403,
     )
@@ -626,3 +629,58 @@ def test_prefixed_public_url(monkeypatch, client, tmp_path):
     assert url.startswith("https://saverstt.ru/youtubemusicapp/api/v1/tracks/")
     monkeypatch.setattr(settings, "public_base_url", "https://saverstt.ru/youtubemusicapp/../test")
     assert configuration_errors()
+
+
+def test_youtube_import_queues_valid_id(client, monkeypatch):
+    jobs = []
+    monkeypatch.setattr("app.main.Queue.enqueue", lambda self, *args, **kwargs: jobs.append(args))
+    payload = {"source": "youtube", "source_id": "abcdefghijk"}
+    first = client.post("/api/v1/imports", json=payload)
+    second = client.post("/api/v1/imports", json=payload)
+    assert first.status_code == 202
+    assert first.json()["id"] == second.json()["id"]
+    assert jobs[0][0] == "app.media.process_youtube"
+    assert len(jobs) == 1
+
+
+def test_youtube_job_processes_downloaded_audio(tmp_path, monkeypatch):
+    import math
+    import struct
+    import subprocess
+    import wave
+
+    from app.config import settings
+    from app.media import ensure_storage, process_youtube
+    from app.models import ImportJob
+
+    settings.storage_dir = tmp_path
+    ensure_storage()
+    original_run = subprocess.run
+
+    def fake_download(command, **kwargs):
+        if "yt_dlp" not in command:
+            return original_run(command, **kwargs)
+        target = Path(command[command.index("-o") + 1])
+        with wave.open(str(target), "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(8000)
+            samples = (int(5000 * math.sin(2 * math.pi * 440 * i / 8000)) for i in range(8000))
+            audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
+        return subprocess.CompletedProcess(
+            command, 0, stdout=b'{"title":"Test", "uploader":"Artist"}'
+        )
+
+    from pathlib import Path
+
+    monkeypatch.setattr("app.media.subprocess.run", fake_download)
+    with Session() as db:
+        job = ImportJob(temp_name="youtube.upload", source="youtube", source_id="abcdefghijk")
+        db.add(job)
+        db.commit()
+        job_id = job.id
+    process_youtube(job_id)
+    with Session() as db:
+        job = db.get(ImportJob, job_id)
+        assert job.status == "completed", job.error
+        assert db.get(Track, job.track_id).source == "youtube"

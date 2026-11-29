@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 from app.config import settings
@@ -285,4 +286,71 @@ def process_import(job_id: str):
                 job.error = str(error)
                 db.commit()
                 return
+    process_upload(job_id)
+
+
+def process_youtube(job_id: str):
+    ensure_storage()
+    with Session() as db:
+        job = db.get(ImportJob, job_id)
+        if not job or job.status in ("completed", "failed"):
+            return
+        source = settings.storage_dir / "temp" / job.temp_name
+        job.status = "processing"
+        db.commit()
+        try:
+            with storage_lock():
+                source.unlink(missing_ok=True)
+                limit = min(settings.max_upload_bytes, available_bytes())
+                if limit <= 0:
+                    raise MediaProcessingError("Недостаточно места")
+                download = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "yt_dlp",
+                        "--ignore-config",
+                        "--no-playlist",
+                        "--print-json",
+                        "--no-simulate",
+                        "--no-part",
+                        "--no-progress",
+                        "--max-filesize",
+                        str(limit),
+                        "--socket-timeout",
+                        "30",
+                        "-f",
+                        "bestaudio[ext=m4a]/bestaudio[ext=mp3]",
+                        "-o",
+                        str(source),
+                        "--",
+                        f"https://www.youtube.com/watch?v={job.source_id}",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    timeout=1800,
+                )
+                if not source.is_file() or source.stat().st_size > limit:
+                    raise MediaProcessingError("Файл превышает доступный объём")
+                try:
+                    metadata = json.loads(download.stdout.decode("utf-8"))
+                    title = metadata.get("title")
+                    artist = metadata.get("artist") or metadata.get("uploader")
+                    job.title = title[:300] if isinstance(title, str) and title.strip() else None
+                    job.artist = (
+                        artist[:300] if isinstance(artist, str) and artist.strip() else None
+                    )
+                    db.commit()
+                except (ValueError, AttributeError) as error:
+                    raise MediaProcessingError("Не удалось прочитать метаданные YouTube") from error
+        except (MediaProcessingError, OSError, subprocess.SubprocessError) as error:
+            source.unlink(missing_ok=True)
+            job.status = "failed"
+            job.error = (
+                str(error)
+                if isinstance(error, MediaProcessingError)
+                else "Не удалось загрузить аудио из YouTube"
+            )
+            db.commit()
+            return
     process_upload(job_id)
