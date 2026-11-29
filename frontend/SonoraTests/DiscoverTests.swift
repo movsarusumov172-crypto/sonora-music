@@ -92,6 +92,33 @@ final class ListeningProfileTests: XCTestCase {
 
 @MainActor
 final class PersonalRecommendationsTests: XCTestCase {
+    func testFindsNewArtistsAndKeepsOnlyMatchingSongs() async {
+        let api = TestMusicAPI()
+        let heard = SearchResult(
+            id: "heard", title: "Miyagi - Kosandra (Official Audio)", artist: "Hajime",
+            durationSeconds: 200, artworkURL: nil, source: "youtube",
+            sourceID: "abcdefghijk", sourceURL: nil, trackID: nil,
+            availableLocally: false, canImport: true
+        )
+        let newSong = SearchResult(
+            id: "new", title: "Скриптонит - Песня", artist: "Musica36",
+            durationSeconds: 180, artworkURL: nil, source: "youtube",
+            sourceID: "lmnopqrstuv", sourceURL: nil, trackID: nil,
+            availableLocally: false, canImport: true
+        )
+        api.onSimilarArtists = { artist, title in
+            XCTAssertEqual(artist, "Miyagi")
+            XCTAssertEqual(title, "Kosandra")
+            return ["Скриптонит"]
+        }
+        api.onSearch = { query, _, _, _, _ in
+            query == "Скриптонит" ? TestData.page([heard, newSong]) : TestData.page([heard])
+        }
+        let store = PersonalRecommendations(api: api)
+        await store.refresh(listened: [Track.remoteYouTube(heard)], serverHistory: [])
+        XCTAssertEqual(store.discoveryItems.map(\.sourceID), ["lmnopqrstuv"])
+    }
+
     func testSearchUsesHistoryAndExcludesHeardVideos() async {
         let api = TestMusicAPI()
         let heard = SearchResult(

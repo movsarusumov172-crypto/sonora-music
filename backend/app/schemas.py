@@ -5,6 +5,10 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class SimilarArtistsOut(BaseModel):
+    artists: list[str]
+
+
 class TrackOut(BaseModel):
     id: UUID
     title: str

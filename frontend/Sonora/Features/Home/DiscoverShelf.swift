@@ -16,6 +16,19 @@ struct DiscoverShelvesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
+            if !personal.discoveryItems.isEmpty {
+                DiscoverShelf(
+                    category: DiscoverCategory(
+                        id: "discovery", title: "Новые исполнители для вас",
+                        language: .ru, mood: "personal"
+                    ),
+                    items: personal.discoveryItems,
+                    onListen: { song in listen(song, in: personal.discoveryItems) },
+                    onWatch: { song in
+                        openedSong = OpenedYouTubeSong(result: song, queue: personal.discoveryItems)
+                    }
+                )
+            }
             if !personal.items.isEmpty {
                 DiscoverShelf(
                     category: DiscoverCategory(

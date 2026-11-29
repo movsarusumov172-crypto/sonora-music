@@ -95,7 +95,8 @@ struct HomeView: View {
             history.errorMessage,
             home.recommendationsError,
             discover.errorMessage,
-            personalRecommendations.errorMessage
+            personalRecommendations.errorMessage,
+            personalRecommendations.discoveryError
         ]
         .compactMap { $0 }
         if !messages.isEmpty {

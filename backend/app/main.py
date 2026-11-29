@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import discover, musicbrainz, search_intent, youtube_audio
+from app import discover, musicbrainz, related_artists, search_intent, youtube_audio
 from app.config import settings
 from app.database import get_db
 from app.direct_import import ImportErrorDetail, validate_url
@@ -32,6 +32,7 @@ from app.schemas import (
     PlaylistInput,
     PlaylistOrder,
     QueueInput,
+    SimilarArtistsOut,
     TrackInput,
     TrackUpdate,
     YouTubeAudioPrefetchInput,
@@ -800,6 +801,15 @@ def recommendations(
     total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
     rows = db.scalars(query.limit(limit).offset(offset)).all()
     return page([track_out(row) for row in rows], total, limit, offset)
+
+
+@app.get(PREFIX + "/recommendations/similar-artists", response_model=SimilarArtistsOut)
+def recommendations_similar_artists(
+    artist: str = Query(min_length=2, max_length=100),
+    title: str = Query(min_length=1, max_length=150),
+):
+    """Похожие исполнители по данным совместных прослушиваний ListenBrainz."""
+    return {"artists": related_artists.similar_artists(artist.strip(), title.strip())}
 
 
 @app.delete(PREFIX + "/tracks/{track_id}", status_code=204)

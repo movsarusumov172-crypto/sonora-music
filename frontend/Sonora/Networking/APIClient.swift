@@ -3,6 +3,10 @@ import Foundation
 import FoundationNetworking
 #endif
 
+private struct SimilarArtistsResponse: Decodable {
+    let artists: [String]
+}
+
 /// Клиент REST API сервера (`/api/v1`).
 ///
 /// Адрес и токен берутся из `ConnectionStore` при каждом запросе, поэтому смена настроек
@@ -60,6 +64,16 @@ final class APIClient: MusicAPI {
 
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
         try await fetch(APIEndpoint(method: .get, path: APIPath.youtubePlaylist(id)))
+    }
+
+    func similarArtists(artist: String, title: String) async throws -> [String] {
+        var endpoint = APIEndpoint(method: .get, path: "recommendations/similar-artists")
+        endpoint.queryItems = [
+            URLQueryItem(name: "artist", value: artist),
+            URLQueryItem(name: "title", value: title),
+        ]
+        let response: SimilarArtistsResponse = try await fetch(endpoint)
+        return response.artists
     }
 
     // MARK: - Треки

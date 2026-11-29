@@ -114,6 +114,8 @@ actor MockAPIClient: MusicAPI {
         return Self.page(results, limit: limit, offset: offset)
     }
 
+    func similarArtists(artist: String, title: String) async throws -> [String] { [] }
+
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
         return YouTubePlaylist(
             id: id,
