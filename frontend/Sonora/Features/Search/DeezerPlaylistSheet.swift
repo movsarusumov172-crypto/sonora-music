@@ -60,7 +60,13 @@ struct DeezerPlaylistSheet: View {
 
     private func load() async {
         do {
-            playlist = try await search.deezerPlaylist(id: playlistID)
+            let id: String
+            if SearchViewModel.isDeezerShortLink(playlistID) {
+                id = try await search.resolveDeezerLink(playlistID)
+            } else {
+                id = playlistID
+            }
+            playlist = try await search.deezerPlaylist(id: id)
         } catch is CancellationError {
             return
         } catch {

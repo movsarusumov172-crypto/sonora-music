@@ -107,6 +107,19 @@ final class SearchViewModel {
         try await api.deezerPlaylist(id: id)
     }
 
+    func resolveDeezerLink(_ url: String) async throws -> String {
+        try await api.resolveDeezerLink(url)
+    }
+
+    static func isDeezerShortLink(_ value: String) -> Bool {
+        guard let components = URLComponents(string: value),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              components.user == nil, components.password == nil,
+              components.port == nil || components.port == 443 else { return false }
+        return ["deezer.page.link", "link.deezer.com"].contains(host)
+    }
+
     func findPlaylistTrack(_ item: SearchResult) async throws -> [SearchResult] {
         let page = try await api.search(
             query: "\(item.artist) \(item.title)", source: .youtube,
@@ -156,7 +169,8 @@ final class SearchViewModel {
             return
         }
         guard Self.youtubePlaylistID(from: text) == nil,
-              Self.deezerPlaylistID(from: text) == nil else {
+              Self.deezerPlaylistID(from: text) == nil,
+              !Self.isDeezerShortLink(text) else {
             state = .idle
             return
         }

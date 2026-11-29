@@ -11,6 +11,8 @@ final class SearchViewModelTests: XCTestCase {
         )
         XCTAssertNil(SearchViewModel.deezerPlaylistID(from: "https://evil.example/playlist/123"))
         XCTAssertNil(SearchViewModel.deezerPlaylistID(from: "https://deezer.com/playlist/12abc"))
+        XCTAssertTrue(SearchViewModel.isDeezerShortLink("https://deezer.page.link/example"))
+        XCTAssertFalse(SearchViewModel.isDeezerShortLink("https://deezer.page.link.evil.test/abc"))
     }
 
     func testSendsSourceAndModeToServer() async throws {

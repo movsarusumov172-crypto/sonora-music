@@ -56,6 +56,8 @@ struct YouTubeQuickSearchSheet: View {
                         playlistSelection = YouTubePlaylistSelection(id: id)
                     } else if let id = SearchViewModel.deezerPlaylistID(from: model.query) {
                         deezerSelection = YouTubePlaylistSelection(id: id)
+                    } else if SearchViewModel.isDeezerShortLink(model.trimmedQuery) {
+                        deezerSelection = YouTubePlaylistSelection(id: model.trimmedQuery)
                     } else {
                         model.submit()
                     }

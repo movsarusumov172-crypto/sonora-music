@@ -57,6 +57,8 @@ struct SearchView: View {
                         from: searchModel.query.trimmingCharacters(in: .whitespacesAndNewlines)
                     ) {
                         presentedSheet = .deezerPlaylist(playlistID)
+                    } else if SearchViewModel.isDeezerShortLink(searchModel.query) {
+                        presentedSheet = .deezerPlaylist(searchModel.trimmedQuery)
                     } else {
                         search.submit()
                     }

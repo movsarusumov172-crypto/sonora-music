@@ -120,6 +120,8 @@ actor MockAPIClient: MusicAPI {
         try await youtubePlaylist(id: id)
     }
 
+    func resolveDeezerLink(_ url: String) async throws -> String { "123" }
+
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
         return YouTubePlaylist(
             id: id,

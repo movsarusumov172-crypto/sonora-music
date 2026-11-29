@@ -15,6 +15,7 @@ protocol MusicAPI: Sendable {
     ) async throws -> Page<SearchResult>
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist
     func deezerPlaylist(id: String) async throws -> YouTubePlaylist
+    func resolveDeezerLink(_ url: String) async throws -> String
     func similarArtists(artist: String, title: String) async throws -> [String]
 
     func tracks(limit: Int, offset: Int) async throws -> Page<Track>

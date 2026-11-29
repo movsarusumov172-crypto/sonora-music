@@ -26,6 +26,8 @@ from app.media import available_bytes, ensure_storage
 from app.models import History, ImportJob, Playlist, PlaylistTrack, State, Track
 from app.providers import YouTubeProvider
 from app.schemas import (
+    DeezerLinkInput,
+    DeezerLinkOut,
     HistoryInput,
     ImportInput,
     PlaybackInput,
@@ -633,7 +635,12 @@ def youtube_playlist(playlist_id: str):
 def deezer_playlist(playlist_id: str):
     if not re.fullmatch(r"[0-9]{1,20}", playlist_id):
         raise HTTPException(422, "Некорректный идентификатор плейлиста Deezer")
-    return deezer.playlist(playlist_id)
+    return deezer.cached_playlist(playlist_id)
+
+
+@app.post(PREFIX + "/deezer/resolve", response_model=DeezerLinkOut)
+def resolve_deezer_link(payload: DeezerLinkInput):
+    return {"playlist_id": deezer.resolve_short_link(payload.url)}
 
 
 @app.get(PREFIX + "/discover/categories/{category_id}/items")

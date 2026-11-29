@@ -111,6 +111,10 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
         throw Self.unexpected("deezerPlaylist")
     }
 
+    func resolveDeezerLink(_ url: String) async throws -> String {
+        throw Self.unexpected("resolveDeezerLink")
+    }
+
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
         throw Self.unexpected("youtubePlaylist")
     }

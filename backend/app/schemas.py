@@ -9,6 +9,14 @@ class SimilarArtistsOut(BaseModel):
     artists: list[str]
 
 
+class DeezerLinkInput(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class DeezerLinkOut(BaseModel):
+    playlist_id: str
+
+
 class TrackOut(BaseModel):
     id: UUID
     title: str

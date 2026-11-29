@@ -7,6 +7,18 @@ private struct SimilarArtistsResponse: Decodable {
     let artists: [String]
 }
 
+private struct DeezerLinkRequest: Encodable {
+    let url: String
+}
+
+private struct DeezerLinkResponse: Decodable {
+    let playlistID: String
+
+    enum CodingKeys: String, CodingKey {
+        case playlistID = "playlist_id"
+    }
+}
+
 /// Клиент REST API сервера (`/api/v1`).
 ///
 /// Адрес и токен берутся из `ConnectionStore` при каждом запросе, поэтому смена настроек
@@ -68,6 +80,13 @@ final class APIClient: MusicAPI {
 
     func deezerPlaylist(id: String) async throws -> YouTubePlaylist {
         try await fetch(APIEndpoint(method: .get, path: "deezer/playlists/\(id)"))
+    }
+
+    func resolveDeezerLink(_ url: String) async throws -> String {
+        let response: DeezerLinkResponse = try await fetch(
+            .json(.post, "deezer/resolve", body: DeezerLinkRequest(url: url))
+        )
+        return response.playlistID
     }
 
     func similarArtists(artist: String, title: String) async throws -> [String] {

@@ -65,7 +65,8 @@ final class YouTubeQuickSearchModel {
             return
         }
         guard SearchViewModel.youtubePlaylistID(from: text) == nil,
-              SearchViewModel.deezerPlaylistID(from: text) == nil else {
+              SearchViewModel.deezerPlaylistID(from: text) == nil,
+              !SearchViewModel.isDeezerShortLink(text) else {
             state = .idle
             return
         }
