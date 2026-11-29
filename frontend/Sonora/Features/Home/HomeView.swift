@@ -8,6 +8,7 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(ListeningHistoryStore.self) private var history
     @Environment(HomeViewModel.self) private var home
+    @Environment(DiscoverStore.self) private var discover
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.appDependencies) private var dependencies
 
@@ -33,6 +34,8 @@ struct HomeView: View {
                 if playback.currentTrack != nil && !playback.isPlaying {
                     ContinueListeningCard()
                 }
+                // Подборки YouTube: порядок задаёт профиль прослушиваний.
+                DiscoverShelvesView()
                 shelf("Недавно прослушанные", tracks: history.recentTracks)
                 shelf("Любимые песни", tracks: library.favoriteTracks)
                 shelf("Недавно добавленные", tracks: library.recentlyAdded)
@@ -71,7 +74,12 @@ struct HomeView: View {
     /// Ошибки второстепенных секций — без баннера на весь экран, но и не молча.
     @ViewBuilder
     private var sectionErrors: some View {
-        let messages = [history.errorMessage, home.recommendationsError].compactMap { $0 }
+        let messages = [
+            history.errorMessage,
+            home.recommendationsError,
+            discover.errorMessage
+        ]
+        .compactMap { $0 }
         if !messages.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 ForEach(messages, id: \.self) { message in

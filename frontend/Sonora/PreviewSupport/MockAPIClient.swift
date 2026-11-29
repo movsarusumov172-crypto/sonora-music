@@ -225,6 +225,42 @@ actor MockAPIClient: MusicAPI {
         Self.page(Array(tracks.reversed()), limit: limit, offset: offset)
     }
 
+    func discoverCategories() async throws -> Page<DiscoverCategory> {
+        let categories = [
+            DiscoverCategory(id: "ru_hits", title: "Русские хиты", language: .ru, mood: "hits"),
+            DiscoverCategory(
+                id: "foreign_hits",
+                title: "Зарубежные хиты",
+                language: .foreign,
+                mood: "hits"
+            ),
+        ]
+        return Self.page(categories, limit: categories.count, offset: 0)
+    }
+
+    func discoverItems(
+        categoryID: String,
+        limit: Int,
+        offset: Int
+    ) async throws -> Page<SearchResult> {
+        let items = (1...8).map { number in
+            SearchResult(
+                id: "youtube:\(categoryID)-\(number)",
+                title: "Демо-видео \(number)",
+                artist: "Демо-канал",
+                durationSeconds: 200,
+                artworkURL: nil,
+                source: "youtube",
+                sourceID: "demoVideo\(number)x",
+                sourceURL: nil,
+                trackID: nil,
+                availableLocally: false,
+                canImport: false
+            )
+        }
+        return Self.page(items, limit: limit, offset: offset)
+    }
+
     func queue() async throws -> QueueState {
         queueState
     }

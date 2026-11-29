@@ -119,20 +119,26 @@ struct SearchView: View {
     }
 }
 
-/// Прошлые запросы: нажатие повторяет поиск, свайп удаляет.
+/// Пустое состояние поиска: прошлые запросы и подборки, которые можно открыть сразу.
 private struct SearchHistoryList: View {
+    /// Сколько подборок показываем в ленте «Поиска».
+    static let categoryLimit = 3
+
     @Environment(SearchViewModel.self) private var search
+    @Environment(DiscoverStore.self) private var discover
+    @Environment(ListeningProfileStore.self) private var profile
 
     var body: some View {
-        if search.history.isEmpty {
-            ContentUnavailableView(
-                "Найдите музыку",
-                systemImage: "magnifyingglass",
-                description: Text("Ищите в своей медиатеке на VPS и во внешнем каталоге.")
-            )
-            .dismissesKeyboardOnTap()
-        } else {
-            List {
+        List {
+            if search.history.isEmpty {
+                ContentUnavailableView(
+                    "Найдите музыку",
+                    systemImage: "magnifyingglass",
+                    description: Text("Ищите в своей медиатеке на VPS и во внешнем каталоге.")
+                )
+                .listRowBackground(Color.clear)
+                .dismissesKeyboardOnTap()
+            } else {
                 Section {
                     ForEach(search.history, id: \.self) { item in
                         Button {
@@ -154,8 +160,38 @@ private struct SearchHistoryList: View {
                     }
                 }
             }
-            .listStyle(.plain)
+            if !recommendationCategories.isEmpty {
+                Section("Подборки") {
+                    recommendations
+                }
+            }
         }
+        .listStyle(.plain)
+    }
+
+    /// Подборки, которые стоит показать: по порядку интереса пользователя.
+    private var recommendationCategories: [DiscoverCategory] {
+        Array(discover.rankedCategories(using: profile.profile).prefix(Self.categoryLimit))
+    }
+
+    private var recommendations: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Spacing.small) {
+                ForEach(recommendationCategories) { category in
+                    NavigationLink {
+                        DiscoverCategoryView(category: category, items: items(of: category))
+                    } label: {
+                        DiscoverMiniCard(category: category, items: items(of: category))
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                }
+            }
+            .padding(.vertical, Spacing.xxSmall)
+        }
+    }
+
+    private func items(of category: DiscoverCategory) -> [SearchResult] {
+        discover.items[category.id] ?? []
     }
 }
 

@@ -44,6 +44,11 @@ enum APIPath {
     static let playlists = "playlists"
     static let history = "history"
     static let recommendations = "recommendations"
+    static let discoverCategories = "discover/categories"
+
+    static func discoverItems(_ categoryID: String) -> String {
+        "discover/categories/\(categoryID)/items"
+    }
     static let queue = "queue"
     static let playbackState = "playback/state"
     static let storage = "storage"

@@ -83,6 +83,8 @@ final class AudioPlaybackManager {
 
     /// Вызывается после записи прослушивания в историю на сервере.
     @ObservationIgnored var onHistoryRecorded: (@MainActor () -> Void)?
+    /// Вызывается, когда пользователь запустил трек (не при восстановлении после сбоя).
+    @ObservationIgnored var onTrackStarted: (@MainActor (Track) -> Void)?
 
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private let dependencies: PlaybackDependencies
@@ -417,6 +419,7 @@ final class AudioPlaybackManager {
             recoveryAttempts = 0
             beginListeningSession(for: track, at: request.startPosition)
             loadNowPlayingArtwork(for: track)
+            onTrackStarted?(track)
         }
 
         loadGeneration += 1

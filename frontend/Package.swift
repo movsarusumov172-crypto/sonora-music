@@ -23,6 +23,8 @@ let package = Package(
                 "Services/LibraryStore.swift",
                 "Services/ListeningHistoryStore.swift",
                 "Services/SearchHistoryStore.swift",
+                "Services/DiscoverStore.swift",
+                "Services/ListeningProfileStore.swift",
             ]
         ),
         .testTarget(

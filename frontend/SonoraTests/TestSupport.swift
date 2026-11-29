@@ -161,6 +161,25 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
         TestData.page([])
     }
 
+    var onDiscoverCategories: () async throws -> Page<DiscoverCategory> = {
+        TestData.page([])
+    }
+    var onDiscoverItems: (String) async throws -> Page<SearchResult> = { _ in
+        TestData.page([])
+    }
+
+    func discoverCategories() async throws -> Page<DiscoverCategory> {
+        try await onDiscoverCategories()
+    }
+
+    func discoverItems(
+        categoryID: String,
+        limit: Int,
+        offset: Int
+    ) async throws -> Page<SearchResult> {
+        try await onDiscoverItems(categoryID)
+    }
+
     func queue() async throws -> QueueState { .empty }
     func updateQueue(_ queue: QueueState) async throws {}
 

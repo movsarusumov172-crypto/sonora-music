@@ -3,10 +3,17 @@ import SwiftUI
 /// Заголовок секции на главной: крупный текст и необязательная ссылка «Все».
 struct SectionHeader<Destination: View>: View {
     let title: String
+    /// Подпись ссылки справа: «Все» для полок, «Ещё» — для подборок с обрезкой.
+    let actionTitle: String
     let destination: Destination?
 
-    init(_ title: String, @ViewBuilder destination: () -> Destination) {
+    init(
+        _ title: String,
+        actionTitle: String = "Все",
+        @ViewBuilder destination: () -> Destination
+    ) {
         self.title = title
+        self.actionTitle = actionTitle
         self.destination = destination()
     }
 
@@ -17,7 +24,7 @@ struct SectionHeader<Destination: View>: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if let destination {
-                NavigationLink("Все") {
+                NavigationLink(actionTitle) {
                     destination
                 }
                 .font(.subheadline.weight(.semibold))

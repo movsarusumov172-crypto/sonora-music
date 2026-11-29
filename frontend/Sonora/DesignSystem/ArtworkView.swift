@@ -86,9 +86,18 @@ extension ArtworkView {
         )
     }
 
-    init(searchResult: SearchResult, pointSize: CGFloat) {
+    init(
+        searchResult: SearchResult,
+        pointSize: CGFloat,
+        cornerRadius: CGFloat = CornerRadius.small
+    ) {
         let key = searchResult.trackID.map { ArtworkKey.track($0) }
             ?? ArtworkKey.searchResult(searchResult.id)
-        self.init(key: key, urlString: searchResult.artworkURL, pointSize: pointSize)
+        self.init(
+            key: key,
+            urlString: searchResult.artworkURL,
+            pointSize: pointSize,
+            cornerRadius: cornerRadius
+        )
     }
 }

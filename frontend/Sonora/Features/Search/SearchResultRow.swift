@@ -3,14 +3,14 @@ import SwiftUI
 /// Строка результата поиска: доступность, импорт и воспроизведение.
 struct SearchResultRow: View {
     let result: SearchResult
+    /// Подборка, из которой открыли песню: попадает в профиль прослушиваний.
+    var categoryID: String?
 
     @Environment(ImportService.self) private var imports
     @Environment(LibraryStore.self) private var library
     @Environment(SearchViewModel.self) private var search
-    @Environment(AudioPlaybackManager.self) private var playback
     @State private var isOpening = false
     @State private var playError: String?
-    @State private var showYouTubePlayer = false
 
     var body: some View {
         if let trackID = playableTrackID {
@@ -22,16 +22,11 @@ struct SearchResultRow: View {
             .buttonStyle(.plain)
             .accessibilityHint("Воспроизвести")
         } else if isYouTubeResult {
-            Button {
-                openYouTubePlayer()
-            } label: {
+            YouTubePlaybackButton(result: result, categoryID: categoryID) {
                 rowContent(trailing: youTubeIndicator)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Открыть во встроенном плеере YouTube")
-            .sheet(isPresented: $showYouTubePlayer) {
-                YouTubePlayerSheet(result: result)
-            }
         } else {
             rowContent(trailing: importControl)
         }
@@ -47,14 +42,6 @@ struct SearchResultRow: View {
             .font(.title2)
             .foregroundStyle(.red)
             .accessibilityHidden(true)
-    }
-
-    private func openYouTubePlayer() {
-        // Два источника звука одновременно мешают: своя музыка встаёт на паузу.
-        if playback.isPlaying {
-            playback.pause()
-        }
-        showYouTubePlayer = true
     }
 
     /// Трек уже на сервере или только что импортирован.

@@ -38,6 +38,14 @@ protocol MusicAPI: Sendable {
     func recordHistory(trackID: UUID, positionSeconds: Double, completed: Bool) async throws
     func recommendations(limit: Int, offset: Int) async throws -> Page<Track>
 
+    /// Подборки YouTube для главной (`GET /discover/categories`).
+    func discoverCategories() async throws -> Page<DiscoverCategory>
+    func discoverItems(
+        categoryID: String,
+        limit: Int,
+        offset: Int
+    ) async throws -> Page<SearchResult>
+
     func queue() async throws -> QueueState
     func updateQueue(_ queue: QueueState) async throws
     func playbackState() async throws -> PlaybackState

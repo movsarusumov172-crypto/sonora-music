@@ -165,6 +165,19 @@ final class APIClient: MusicAPI {
         try await fetch(.page(APIPath.recommendations, limit: limit, offset: offset))
     }
 
+    func discoverCategories() async throws -> Page<DiscoverCategory> {
+        try await fetch(APIEndpoint(method: .get, path: APIPath.discoverCategories))
+    }
+
+    func discoverItems(
+        categoryID: String,
+        limit: Int,
+        offset: Int
+    ) async throws -> Page<SearchResult> {
+        let path = APIPath.discoverItems(categoryID)
+        return try await fetch(.page(path, limit: limit, offset: offset))
+    }
+
     // MARK: - Очередь и состояние воспроизведения
 
     func queue() async throws -> QueueState {

@@ -19,6 +19,8 @@ final class AppDependencies {
     let home: HomeViewModel
     let search: SearchViewModel
     let settingsModel: SettingsViewModel
+    let discover: DiscoverStore
+    let listeningProfile: ListeningProfileStore
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
     let storageWarning: String?
     /// Контейнер SwiftData живёт столько же, сколько его `mainContext` в офлайн-хранилище.
@@ -29,6 +31,7 @@ final class AppDependencies {
         let playbackState: URL
         let artworkDirectory: URL
         let offlineDirectory: URL
+        let listeningProfile: URL
     }
 
     private init(api: MusicAPI, settings: SettingsStore, storeInMemory: Bool) {
@@ -59,6 +62,11 @@ final class AppDependencies {
         network = NetworkMonitor()
         home = HomeViewModel(api: api)
         search = SearchViewModel(api: api, historyStore: SearchHistoryStore())
+        discover = DiscoverStore(api: api)
+        // В режиме разработки профиль не сохраняется, чтобы не смешиваться с настоящим.
+        listeningProfile = ListeningProfileStore(
+            fileURL: storeInMemory ? nil : locations.listeningProfile
+        )
         settingsModel = SettingsViewModel(
             api: api,
             artworkCache: artworkCache,
@@ -125,7 +133,8 @@ final class AppDependencies {
         async let libraryRefresh: Void = library.refresh()
         async let historyRefresh: Void = history.refresh()
         async let recommendationsRefresh: Void = home.loadRecommendations()
-        _ = await (libraryRefresh, historyRefresh, recommendationsRefresh)
+        async let discoverRefresh: Void = discover.load()
+        _ = await (libraryRefresh, historyRefresh, recommendationsRefresh, discoverRefresh)
         // Только по свежей медиатеке: со старым снимком можно ошибочно убрать новые треки.
         if library.loadState == .loaded {
             playback.removeTracks { [library] id in library.track(id: id) != nil }
@@ -152,6 +161,9 @@ final class AppDependencies {
         }
         playback.onHistoryRecorded = { [history] in
             history.markStale()
+        }
+        playback.onTrackStarted = { [listeningProfile] track in
+            listeningProfile.recordLibraryPlay(track)
         }
         network.onReconnect = { [weak self] in
             guard let self else { return }
@@ -184,7 +196,8 @@ final class AppDependencies {
             playbackState: support.appendingPathComponent("playback-state.json"),
             artworkDirectory: caches.appendingPathComponent("Artwork", isDirectory: true),
             // Офлайн-треки — в Application Support: система не удаляет их при нехватке места.
-            offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true)
+            offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true),
+            listeningProfile: support.appendingPathComponent("listening-profile.json")
         )
     }
 
