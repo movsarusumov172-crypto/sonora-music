@@ -21,9 +21,40 @@ struct SearchResultRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Воспроизвести")
+        } else if isYouTubeResult {
+            Button {
+                openYouTubePlayer()
+            } label: {
+                rowContent(trailing: youTubeIndicator)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Открыть во встроенном плеере YouTube")
+            .sheet(isPresented: $showYouTubePlayer) {
+                YouTubePlayerSheet(result: result)
+            }
         } else {
             rowContent(trailing: importControl)
         }
+    }
+
+    /// Результаты YouTube слушаются во встроенном плеере YouTube, без скачивания.
+    private var isYouTubeResult: Bool {
+        result.source == "youtube"
+    }
+
+    private var youTubeIndicator: some View {
+        Image(systemName: "play.rectangle.fill")
+            .font(.title2)
+            .foregroundStyle(.red)
+            .accessibilityHidden(true)
+    }
+
+    private func openYouTubePlayer() {
+        // Два источника звука одновременно мешают: своя музыка встаёт на паузу.
+        if playback.isPlaying {
+            playback.pause()
+        }
+        showYouTubePlayer = true
     }
 
     /// Трек уже на сервере или только что импортирован.
@@ -128,17 +159,6 @@ struct SearchResultRow: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .accessibilityLabel("Импортировать «\(result.title)» на сервер")
-        } else if result.source == "youtube" {
-            Button {
-                showYouTubePlayer = true
-            } label: {
-                Label("Смотреть", systemImage: "play.rectangle")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .sheet(isPresented: $showYouTubePlayer) {
-                YouTubePlayerSheet(videoID: result.sourceID)
-            }
         } else {
             Text("Недоступно")
                 .font(.caption)
