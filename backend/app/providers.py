@@ -1,4 +1,5 @@
 import html
+import logging
 import re
 from abc import ABC, abstractmethod
 
@@ -21,6 +22,7 @@ MIN_MUSIC_DURATION_SECONDS = 60
 _DURATION_PATTERN = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 _SHORTS_TITLE = re.compile(r"(?<!\w)(?:#shorts?\b|shorts\b|шортс\b)", re.IGNORECASE)
 _SHORTS_TAG = re.compile(r"(?<!\w)#(?:shorts?|shortsvideo)\b", re.IGNORECASE)
+logger = logging.getLogger(__name__)
 
 
 def is_music_video(snippet: dict, duration: float | None) -> bool:
@@ -50,6 +52,16 @@ class YouTubeProvider(SearchProvider):
     def search(
         self, query: str, limit: int, offset: int, mode: str = "all"
     ) -> tuple[list[dict], int]:
+        from app import youtube_music
+
+        try:
+            music_items, music_total = youtube_music.search(query, limit, offset, mode)
+            if music_total or not settings.youtube_api_key:
+                return music_items, music_total
+        except youtube_music.MusicProviderError as error:
+            logger.info("YouTube Music недоступен; используем YouTube Data API")
+            if not settings.youtube_api_key:
+                raise HTTPException(503, str(error)) from error
         if not settings.youtube_api_key:
             raise HTTPException(503, "Ключ YouTube Data API не настроен")
         if offset > 500:
@@ -80,6 +92,14 @@ class YouTubeProvider(SearchProvider):
 
     def playlist(self, playlist_id: str) -> dict:
         """Возвращает публичные метаданные плейлиста и не более 200 видео."""
+        from app import youtube_music
+
+        try:
+            return youtube_music.playlist(playlist_id)
+        except youtube_music.MusicProviderError as error:
+            logger.info("Плейлист YouTube Music недоступен; используем YouTube Data API")
+            if not settings.youtube_api_key:
+                raise HTTPException(503, str(error)) from error
         if not settings.youtube_api_key:
             raise HTTPException(503, "Ключ YouTube Data API не настроен")
 

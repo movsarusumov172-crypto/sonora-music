@@ -10,6 +10,7 @@
 Каждый поиск стоит 100 единиц суточной квоты ключа, поэтому результаты кешируются.
 """
 
+import logging
 import threading
 import time
 from dataclasses import dataclass
@@ -20,6 +21,8 @@ from fastapi import HTTPException
 from app.config import settings
 from app.providers import is_music_video, parse_iso_duration, youtube_item
 from app.search_intent import CATEGORY_MUSIC
+
+logger = logging.getLogger(__name__)
 
 YOUTUBE_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
@@ -103,6 +106,15 @@ CATEGORIES = (
     ),
 )
 CATEGORIES_BY_ID = {category.id: category for category in CATEGORIES}
+MUSIC_QUERIES = {
+    "miyagi": "Miyagi Andy Panda",
+    "ru_hits": "русский рэп хиты",
+    "foreign_hits": "popular music hits",
+    "ru_sad": "русский рэп грустные",
+    "foreign_sad": "sad songs",
+    "ru_love": "русские песни о любви",
+    "foreign_love": "love songs",
+}
 
 _cache: dict[str, tuple[float, list[dict]]] = {}
 _cache_lock = threading.Lock()
@@ -143,6 +155,27 @@ def clear_cache() -> None:
 
 
 def fetch_category_items(category: Category) -> list[dict]:
+    from app import youtube_music
+
+    try:
+        music_query = MUSIC_QUERIES.get(category.id, category.query)
+        items, _ = youtube_music.search(music_query, MAX_ITEMS_PER_CATEGORY, 0)
+        if category.id == "miyagi":
+            items = [
+                item for item in items
+                if any(name in (item["title"] + " " + item["artist"]).casefold()
+                       for name in ("miyagi", "мияги"))
+                and not any(word in item["title"].casefold()
+                            for word in ("snippet", "тизер", "teaser"))
+            ]
+        if items:
+            return items
+        if not settings.youtube_api_key:
+            return []
+    except youtube_music.MusicProviderError as error:
+        logger.info("Подборка YouTube Music недоступна; используем YouTube Data API")
+        if not settings.youtube_api_key:
+            raise HTTPException(503, str(error)) from error
     if not settings.youtube_api_key:
         raise HTTPException(503, "Ключ YouTube Data API не настроен")
     search_params = {

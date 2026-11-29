@@ -142,6 +142,7 @@ class FakeClient:
 
 @pytest.fixture
 def fake_youtube(monkeypatch):
+    from app import youtube_music
     from app.config import settings
 
     FakeClient.requests = []
@@ -149,6 +150,7 @@ def fake_youtube(monkeypatch):
     FakeClient.durations = {}
     monkeypatch.setattr(settings, "youtube_api_key", "test-key")
     monkeypatch.setattr(providers.httpx, "Client", FakeClient)
+    monkeypatch.setattr(youtube_music, "search", lambda *args: ([], 0))
     return FakeClient
 
 

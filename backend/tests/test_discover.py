@@ -84,9 +84,14 @@ def test_unknown_category_is_not_found(client):
 
 
 def test_missing_api_key_is_reported(client, monkeypatch):
+    from app import youtube_music
     from app.config import settings
 
     monkeypatch.setattr(settings, "youtube_api_key", "")
+    def unavailable(*args):
+        raise youtube_music.MusicProviderError("YouTube Music недоступен")
+
+    monkeypatch.setattr(youtube_music, "search", unavailable)
     response = client.get("/api/v1/discover/categories/foreign_sad/items")
     assert response.status_code == 503
 
@@ -140,9 +145,11 @@ def test_categories_use_queries_that_return_songs():
 def test_miyagi_category_filters_unrelated_results(monkeypatch):
     import httpx
 
+    from app import youtube_music
     from app.config import settings
 
     monkeypatch.setattr(settings, "youtube_api_key", "test-key")
+    monkeypatch.setattr(youtube_music, "search", lambda *args: ([], 0))
 
     def respond(request):
         if request.url.path.endswith("/search"):
