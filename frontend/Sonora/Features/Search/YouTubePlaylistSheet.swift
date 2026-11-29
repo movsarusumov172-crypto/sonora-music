@@ -1,0 +1,174 @@
+import SwiftUI
+
+/// Публичный плейлист YouTube: выбор видео для воспроизведения во встроенном плеере.
+struct YouTubePlaylistSheet: View {
+    let playlistID: String
+
+    @Environment(SearchViewModel.self) private var search
+    @Environment(\.dismiss) private var dismiss
+    @State private var playlist: YouTubePlaylist?
+    @State private var selectedItemIDs: Set<String> = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    private var selectedItems: [SearchResult] {
+        guard let playlist else { return [] }
+        return playlist.items.filter { selectedItemIDs.contains($0.id) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle("Плейлист YouTube")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") { dismiss() }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        if let playlist, !playlist.items.isEmpty {
+                            Button(selectionButtonTitle) {
+                                toggleAllItems()
+                            }
+                        }
+                    }
+                }
+        }
+        .task {
+            await loadPlaylist()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isLoading {
+            ProgressView("Загружаем список песен")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let errorMessage {
+            ContentUnavailableView {
+                Label("Плейлист не загрузился", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Повторить") {
+                    Task { await loadPlaylist() }
+                }
+            }
+        } else if let playlist {
+            playlistContents(playlist)
+        }
+    }
+
+    private func playlistContents(_ playlist: YouTubePlaylist) -> some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                    Text(playlist.title)
+                        .font(.headline)
+                    Text(playlist.channel)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Выбрано: \(selectedItems.count) из \(playlist.items.count)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, Spacing.xSmall)
+            }
+
+            Section("Видео") {
+                ForEach(playlist.items) { item in
+                    Button {
+                        toggle(item)
+                    } label: {
+                        playlistRow(item)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if playlist.truncated {
+                    Text("Показаны первые \(playlist.items.count) из \(playlist.totalCount) видео.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    YouTubePlayerSheet(results: selectedItems)
+                } label: {
+                    Label("Слушать выбранное на YouTube", systemImage: "play.fill")
+                }
+                .disabled(selectedItems.isEmpty)
+            } footer: {
+                Text(
+                    "Выбранные видео откроются во встроенном плеере YouTube."
+                )
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private func playlistRow(_ item: SearchResult) -> some View {
+        HStack(spacing: Spacing.small) {
+            ArtworkView(searchResult: item, pointSize: ArtworkSize.row)
+                .frame(width: ArtworkSize.row, height: ArtworkSize.row)
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                Text(item.title)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                Text(item.artist)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Spacing.xSmall)
+            Image(
+                systemName: selectedItemIDs.contains(item.id)
+                    ? "checkmark.circle.fill"
+                    : "circle"
+            )
+                .font(.title3)
+                .foregroundStyle(
+                    selectedItemIDs.contains(item.id) ? Color.accentColor : Color.secondary
+                )
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var selectionButtonTitle: String {
+        selectedItemIDs.count == playlist?.items.count ? "Снять все" : "Выбрать все"
+    }
+
+    private func toggle(_ item: SearchResult) {
+        if selectedItemIDs.contains(item.id) {
+            selectedItemIDs.remove(item.id)
+        } else {
+            selectedItemIDs.insert(item.id)
+        }
+    }
+
+    private func toggleAllItems() {
+        guard let playlist else { return }
+        if selectedItemIDs.count == playlist.items.count {
+            selectedItemIDs.removeAll()
+        } else {
+            selectedItemIDs = Set(playlist.items.map(\.id))
+        }
+    }
+
+    private func loadPlaylist() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            let loadedPlaylist = try await search.youtubePlaylist(id: playlistID)
+            try Task.checkCancellation()
+            playlist = loadedPlaylist
+            selectedItemIDs = Set(loadedPlaylist.items.map(\.id))
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
+}

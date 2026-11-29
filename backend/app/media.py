@@ -101,6 +101,8 @@ def process_upload(job_id: str):
                 "-vn",
                 "-sn",
                 "-dn",
+                "-map_metadata",
+                "0",
             ]
             if compatible:
                 command += ["-c:a", "copy"]
@@ -289,6 +291,47 @@ def process_import(job_id: str):
     process_upload(job_id)
 
 
+# Формат 140 — стерео AAC 128 кбит/с в m4a: iPhone играет его без перекодирования.
+# Запасной вариант — другой стерео AAC в m4a. Многоканальные форматы (5.1, 384 кбит/с)
+# втрое тяжелее и на телефоне всё равно сводятся в стерео.
+YOUTUBE_AUDIO_FORMAT = "140/bestaudio[ext=m4a][acodec^=mp4a][audio_channels<=2]"
+# Параллельная загрузка фрагментов. Замер на 9,8 МБ: 1 поток — 19,6 с, 4 — 22,0 с,
+# 8 — 15,0 с, 16 — 17,6 с.
+YOUTUBE_CONCURRENT_FRAGMENTS = 8
+YOUTUBE_SOCKET_TIMEOUT_SECONDS = 30
+
+
+def youtube_download_command(video_id: str, output: os.PathLike, max_bytes: int) -> list[str]:
+    """Команда yt-dlp: скачать звук видео в `output` без перекодирования.
+
+    Решение JS-проверки YouTube выполняет пакет `yt-dlp-ejs` с deno — без него YouTube
+    скрывает часть форматов. Метаданные печатаются в stdout одним JSON.
+    """
+    return [
+        sys.executable,
+        "-m",
+        "yt_dlp",
+        "--ignore-config",
+        "--no-playlist",
+        "--print-json",
+        "--no-simulate",
+        "--no-part",
+        "--no-progress",
+        "--max-filesize",
+        str(max_bytes),
+        "--socket-timeout",
+        str(YOUTUBE_SOCKET_TIMEOUT_SECONDS),
+        "--concurrent-fragments",
+        str(YOUTUBE_CONCURRENT_FRAGMENTS),
+        "-f",
+        YOUTUBE_AUDIO_FORMAT,
+        "-o",
+        str(output),
+        "--",
+        f"https://www.youtube.com/watch?v={video_id}",
+    ]
+
+
 def process_youtube(job_id: str):
     ensure_storage()
     with Session() as db:
@@ -305,27 +348,7 @@ def process_youtube(job_id: str):
                 if limit <= 0:
                     raise MediaProcessingError("Недостаточно места")
                 download = subprocess.run(
-                    [
-                        sys.executable,
-                        "-m",
-                        "yt_dlp",
-                        "--ignore-config",
-                        "--no-playlist",
-                        "--print-json",
-                        "--no-simulate",
-                        "--no-part",
-                        "--no-progress",
-                        "--max-filesize",
-                        str(limit),
-                        "--socket-timeout",
-                        "30",
-                        "-f",
-                        "bestaudio[ext=m4a]/bestaudio[ext=mp3]",
-                        "-o",
-                        str(source),
-                        "--",
-                        f"https://www.youtube.com/watch?v={job.source_id}",
-                    ],
+                    youtube_download_command(job.source_id, source, limit),
                     check=True,
                     capture_output=True,
                     timeout=1800,

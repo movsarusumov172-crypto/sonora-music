@@ -54,9 +54,13 @@ struct DiscoverSongTile: View {
     let result: SearchResult
     let categoryID: String
 
+    @Environment(ListeningProfileStore.self) private var profile
+    @State private var isPlayerPresented = false
+
     var body: some View {
-        NavigationLink {
-            SongView(result: result, categoryID: categoryID)
+        Button {
+            profile.recordYouTubePlay(result, categoryID: categoryID)
+            isPlayerPresented = true
         } label: {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 ArtworkView(
@@ -78,7 +82,10 @@ struct DiscoverSongTile: View {
         }
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel("\(result.title), \(result.artist)")
-        .accessibilityHint("Открыть страницу песни")
+        .accessibilityHint("Слушать во встроенном плеере YouTube")
+        .sheet(isPresented: $isPlayerPresented) {
+            YouTubePlayerSheet(result: result)
+        }
     }
 }
 

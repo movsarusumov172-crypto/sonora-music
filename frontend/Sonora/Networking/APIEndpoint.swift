@@ -55,6 +55,7 @@ enum APIPath {
 
     static func track(_ id: UUID) -> String { "tracks/\(id.apiString)" }
     static func streamLink(_ id: UUID) -> String { "tracks/\(id.apiString)/stream-link" }
+    static func youtubePlaylist(_ id: String) -> String { "youtube/playlists/\(id)" }
     static func importJob(_ id: UUID) -> String { "imports/\(id.apiString)" }
     static func favorite(_ trackID: UUID) -> String { "favorites/\(trackID.apiString)" }
     static func playlist(_ id: UUID) -> String { "playlists/\(id.apiString)" }

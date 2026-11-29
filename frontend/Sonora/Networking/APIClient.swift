@@ -58,6 +58,10 @@ final class APIClient: MusicAPI {
         return try await fetch(endpoint)
     }
 
+    func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
+        try await fetch(APIEndpoint(method: .get, path: APIPath.youtubePlaylist(id)))
+    }
+
     // MARK: - Треки
 
     func tracks(limit: Int, offset: Int) async throws -> Page<Track> {

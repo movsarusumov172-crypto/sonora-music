@@ -4,7 +4,7 @@ import SwiftUI
 struct SearchView: View {
     @Environment(SearchViewModel.self) private var search
     @Environment(SettingsStore.self) private var settings
-    @State private var isImportPresented = false
+    @State private var presentedSheet: SearchSheet?
 
     var body: some View {
         @Bindable var searchModel = search
@@ -26,26 +26,49 @@ struct SearchView: View {
                             "Режим поиска: \(searchModel.searchMode.title)"
                         )
                         Button {
-                            isImportPresented = true
+                            presentedSheet = .directImport
                         } label: {
                             Image(systemName: "link")
                         }
                         .accessibilityLabel("Импорт по ссылке")
                     }
                 }
-                .sheet(isPresented: $isImportPresented) {
-                    DirectImportSheet()
+                .sheet(item: $presentedSheet) { sheet in
+                    switch sheet {
+                    case .directImport:
+                        DirectImportSheet()
+                    case .youtubePlaylist(let playlistID):
+                        YouTubePlaylistSheet(playlistID: playlistID)
+                    }
                 }
                 .searchable(
                     text: $searchModel.query,
                     placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Песни и исполнители"
+                    prompt: "Песни, исполнители или ссылка на плейлист"
                 )
                 .onSubmit(of: .search) {
-                    search.submit()
+                    if let playlistID = SearchViewModel.youtubePlaylistID(
+                        from: searchModel.query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    ) {
+                        presentedSheet = .youtubePlaylist(playlistID)
+                    } else {
+                        search.submit()
+                    }
                     Keyboard.dismiss()
                 }
                 .dismissesKeyboard()
+        }
+    }
+
+    private enum SearchSheet: Identifiable {
+        case directImport
+        case youtubePlaylist(String)
+
+        var id: String {
+            switch self {
+            case .directImport: "direct-import"
+            case .youtubePlaylist(let playlistID): "youtube-playlist-\(playlistID)"
+            }
         }
     }
 
@@ -222,9 +245,16 @@ private struct SearchHistoryList: View {
 
 private struct DirectImportSheet: View {
     @Environment(ImportService.self) private var imports
+    @Environment(LibraryStore.self) private var library
+    @Environment(SearchViewModel.self) private var search
+    @Environment(OfflineStorageManager.self) private var offline
+    @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.expandPlayer) private var expandPlayer
     @State private var address = ""
     @State private var submittedURL: URL?
+    @State private var handledTrackID: UUID?
+    @State private var playbackError: String?
 
     private var validURL: URL? {
         let value = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -240,6 +270,15 @@ private struct DirectImportSheet: View {
     private var isImportActive: Bool {
         guard let submittedURL else { return false }
         return imports.directImportPhase(url: submittedURL)?.isActive == true
+    }
+
+    private var completedTrackID: UUID? {
+        guard let submittedURL,
+              case .completed(let trackID)? = imports.directImportPhase(url: submittedURL)
+        else {
+            return nil
+        }
+        return trackID
     }
 
     var body: some View {
@@ -259,9 +298,16 @@ private struct DirectImportSheet: View {
                         status(phase)
                     }
                 }
-                Button("Добавить на сервер") {
+                if let playbackError {
+                    Section("Не удалось открыть песню") {
+                        Text(playbackError)
+                            .foregroundStyle(.red)
+                    }
+                }
+                Button("Скачать на iPhone и слушать") {
                     guard let url = validURL else { return }
                     submittedURL = url
+                    playbackError = nil
                     imports.startDirectImport(url: url)
                 }
                 .disabled(validURL == nil || isImportActive)
@@ -275,6 +321,27 @@ private struct DirectImportSheet: View {
                 }
             }
         }
+        .task(id: completedTrackID) {
+            await playImportedTrack()
+        }
+    }
+
+    private func playImportedTrack() async {
+        guard let trackID = completedTrackID, handledTrackID != trackID else { return }
+        do {
+            let track = try await search.playableTrack(id: trackID, library: library)
+            try Task.checkCancellation()
+            handledTrackID = trackID
+            offline.download(track)
+            playback.play([track], startingAt: 0)
+            dismiss()
+            await Task.yield()
+            expandPlayer()
+        } catch is CancellationError {
+            return
+        } catch {
+            playbackError = "Не удалось запустить «\(trackID)»: \(error.localizedDescription)"
+        }
     }
 
     @ViewBuilder
@@ -285,7 +352,7 @@ private struct DirectImportSheet: View {
         case .processing(let progress):
             Label(progress.map { "Обработка: \($0)%" } ?? "Обработка", systemImage: "gearshape")
         case .completed:
-            Label("Добавлено в медиатеку", systemImage: "checkmark.circle")
+            Label("Загружено; запускаем плеер и офлайн-копию", systemImage: "checkmark.circle")
         case .failed(let message):
             Text(message).foregroundStyle(.red)
         }

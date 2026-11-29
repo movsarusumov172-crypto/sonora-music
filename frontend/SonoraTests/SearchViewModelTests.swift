@@ -48,4 +48,23 @@ final class SearchViewModelTests: XCTestCase {
             ["all", "tracks", "remix", "slowed", "sped_up", "phonk", "videos"]
         )
     }
+
+    func testParsesPublicYouTubePlaylistLink() {
+        let playlistID = SearchViewModel.youtubePlaylistID(
+            from: "https://www.youtube.com/playlist?list=PL1234567890&si=share"
+        )
+
+        XCTAssertEqual(playlistID, "PL1234567890")
+    }
+
+    func testRejectsNonYouTubePlaylistLinks() {
+        XCTAssertNil(
+            SearchViewModel.youtubePlaylistID(
+                from: "https://youtube.com.evil.example/playlist?list=PL1234567890"
+            )
+        )
+        XCTAssertNil(
+            SearchViewModel.youtubePlaylistID(from: "https://www.youtube.com/watch?v=abcdefghijk")
+        )
+    }
 }

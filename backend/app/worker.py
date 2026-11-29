@@ -27,7 +27,11 @@ def recover_jobs(queue: Queue) -> int:
                 "youtube": "app.media.process_youtube",
                 "upload": "app.media.process_upload",
             }
-            function = functions[job.source]
+            function = functions.get(job.source)
+            if function is None:
+                job.status = "failed"
+                job.error = "Источник импорта больше не поддерживается"
+                continue
             queue.enqueue(function, job.id, job_timeout=1900)
             recovered += 1
         db.commit()

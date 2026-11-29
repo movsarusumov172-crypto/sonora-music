@@ -17,6 +17,9 @@ final class SearchViewModel {
 
     static let debounceInterval: Duration = .milliseconds(350)
     static let resultsLimit = 50
+    private static let playlistIDCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+    )
 
     var query = "" {
         didSet {
@@ -95,6 +98,28 @@ final class SearchViewModel {
         return try await api.track(id: trackID)
     }
 
+    func youtubePlaylist(id playlistID: String) async throws -> YouTubePlaylist {
+        try Task.checkCancellation()
+        return try await api.youtubePlaylist(id: playlistID)
+    }
+
+    static func youtubePlaylistID(from value: String) -> String? {
+        guard let components = URLComponents(string: value),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"]
+                .contains(host),
+              components.user == nil,
+              components.password == nil,
+              let playlistID = components.queryItems?.first(where: { $0.name == "list" })?.value,
+              (10...80).contains(playlistID.count),
+              playlistID.unicodeScalars.allSatisfy(Self.isPlaylistIDCharacter)
+        else {
+            return nil
+        }
+        return playlistID
+    }
+
     private func scheduleSearch() {
         searchTask?.cancel()
         let text = trimmedQuery
@@ -102,7 +127,15 @@ final class SearchViewModel {
             state = .idle
             return
         }
+        guard Self.youtubePlaylistID(from: text) == nil else {
+            state = .idle
+            return
+        }
         startSearch(text, debounce: true)
+    }
+
+    private static func isPlaylistIDCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        playlistIDCharacters.contains(scalar)
     }
 
     private func startSearch(_ text: String, debounce: Bool) {

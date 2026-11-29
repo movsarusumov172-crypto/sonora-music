@@ -113,6 +113,18 @@ actor MockAPIClient: MusicAPI {
         return Self.page(results, limit: limit, offset: offset)
     }
 
+    func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
+        return YouTubePlaylist(
+            id: id,
+            title: "Демо-плейлист",
+            channel: "Демо-канал",
+            artworkURL: nil,
+            totalCount: 0,
+            truncated: false,
+            items: []
+        )
+    }
+
     func tracks(limit: Int, offset: Int) async throws -> Page<Track> {
         Self.page(tracks, limit: limit, offset: offset)
     }

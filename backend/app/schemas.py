@@ -30,6 +30,36 @@ class ImportOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SearchResultOut(BaseModel):
+    id: str
+    title: str
+    artist: str
+    duration_seconds: float | None
+    artwork_url: str | None
+    source: str
+    source_label: str | None
+    source_id: str
+    source_url: str | None
+    track_id: UUID | None
+    available_locally: bool
+    can_import: bool
+    search_category: str | None
+    channel: str | None
+    published_at: str | None
+    album: str | None
+    release_year: int | None
+
+
+class YouTubePlaylistOut(BaseModel):
+    id: str
+    title: str
+    channel: str
+    artwork_url: str | None
+    total_count: int
+    truncated: bool
+    items: list[SearchResultOut]
+
+
 class PlaylistInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 

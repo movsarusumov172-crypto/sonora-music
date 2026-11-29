@@ -10,10 +10,13 @@ from app.config import settings
 
 YOUTUBE_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+YOUTUBE_PLAYLISTS_URL = "https://www.googleapis.com/youtube/v3/playlists"
+YOUTUBE_PLAYLIST_ITEMS_URL = "https://www.googleapis.com/youtube/v3/playlistItems"
 MUSIC_CATEGORY_ID = "10"
 REQUEST_TIMEOUT_SECONDS = 10.0
 #: YouTube отдаёт до 50 результатов за один вызов search.list.
 MAX_RESULTS_PER_REQUEST = 50
+MAX_PLAYLIST_ITEMS = 200
 _DURATION_PATTERN = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 
 
@@ -62,6 +65,89 @@ class YouTubeProvider(SearchProvider):
                 added += 1
             total = total + max(0, extra_total - (len(extra) - added))
         return items, total
+
+    def playlist(self, playlist_id: str) -> dict:
+        """Возвращает публичные метаданные плейлиста и не более 200 видео."""
+        if not settings.youtube_api_key:
+            raise HTTPException(503, "Ключ YouTube Data API не настроен")
+
+        try:
+            with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False) as client:
+                playlist_response = client.get(
+                    YOUTUBE_PLAYLISTS_URL,
+                    params={
+                        "part": "snippet,contentDetails",
+                        "id": playlist_id,
+                        "key": settings.youtube_api_key,
+                    },
+                )
+                playlist_response.raise_for_status()
+                playlists = playlist_response.json().get("items", [])
+                if not playlists:
+                    raise HTTPException(404, "Публичный плейлист не найден")
+
+                playlist = playlists[0]
+                playlist_snippet = playlist.get("snippet", {})
+                item_count = int(playlist.get("contentDetails", {}).get("itemCount", 0))
+                playlist_items = self._fetch_playlist_items(client, playlist_id)
+                videos = [
+                    item
+                    for item in playlist_items
+                    if item.get("snippet", {}).get("resourceId", {}).get("videoId")
+                ]
+                video_ids = [
+                    item["snippet"]["resourceId"]["videoId"] for item in videos
+                ]
+                video_details = self._fetch_video_details(client, video_ids)
+        except HTTPException:
+            raise
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+            raise HTTPException(503, "Не удалось получить плейлист YouTube") from error
+
+        items = []
+        for position, item in enumerate(videos):
+            snippet = item["snippet"]
+            video_id = snippet["resourceId"]["videoId"]
+            details = video_details.get(video_id, {})
+            video_snippet = details.get("snippet", snippet)
+            duration = parse_iso_duration(
+                details.get("contentDetails", {}).get("duration", "")
+            )
+            result = youtube_item(video_id, video_snippet, duration)
+            result["id"] = f"youtube:{playlist_id}:{position}:{video_id}"
+            items.append(result)
+
+        thumbnails = playlist_snippet.get("thumbnails", {})
+        artwork = thumbnails.get("high") or thumbnails.get("default") or {}
+        return {
+            "id": playlist_id,
+            "title": html.unescape(playlist_snippet.get("title", "Плейлист YouTube")),
+            "channel": html.unescape(playlist_snippet.get("channelTitle", "")),
+            "artwork_url": artwork.get("url"),
+            "total_count": item_count,
+            "truncated": item_count > len(items),
+            "items": items,
+        }
+
+    def _fetch_playlist_items(self, client: httpx.Client, playlist_id: str) -> list[dict]:
+        items = []
+        params = {
+            "part": "snippet",
+            "playlistId": playlist_id,
+            "maxResults": MAX_RESULTS_PER_REQUEST,
+            "key": settings.youtube_api_key,
+        }
+        while len(items) < MAX_PLAYLIST_ITEMS:
+            response = client.get(YOUTUBE_PLAYLIST_ITEMS_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+            remaining = MAX_PLAYLIST_ITEMS - len(items)
+            items.extend(payload.get("items", [])[:remaining])
+            page_token = payload.get("nextPageToken")
+            if not page_token or not payload.get("items"):
+                break
+            params["pageToken"] = page_token
+        return items
 
     def _search_videos(
         self,
@@ -116,27 +202,37 @@ class YouTubeProvider(SearchProvider):
         """Длительности видео одним запросом: 1 единица квоты на 50 видео."""
         if not videos:
             return {}
+        video_ids = [video["id"]["videoId"] for video in videos]
+        details = self._fetch_video_details(client, video_ids)
+        return {
+            video_id: duration
+            for video_id, item in details.items()
+            if (
+                duration := parse_iso_duration(
+                    item.get("contentDetails", {}).get("duration", "")
+                )
+            )
+            is not None
+        }
+
+    def _fetch_video_details(self, client: httpx.Client, video_ids: list[str]) -> dict[str, dict]:
+        if not video_ids:
+            return {}
         try:
             response = client.get(
                 YOUTUBE_VIDEOS_URL,
                 params={
-                    "part": "contentDetails",
-                    "id": ",".join(video["id"]["videoId"] for video in videos),
+                    "part": "snippet,contentDetails",
+                    "id": ",".join(video_ids),
                     "key": settings.youtube_api_key,
                 },
             )
             response.raise_for_status()
             payload = response.json()
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            # Длительность украшает результат, но без неё поиск всё равно состоялся.
+            # Основной результат остаётся полезным, даже если детали видео недоступны.
             return {}
-
-        durations: dict[str, float] = {}
-        for video in payload.get("items", []):
-            seconds = parse_iso_duration(video.get("contentDetails", {}).get("duration", ""))
-            if seconds is not None:
-                durations[video["id"]] = seconds
-        return durations
+        return {video["id"]: video for video in payload.get("items", []) if video.get("id")}
 
 
 def youtube_item(

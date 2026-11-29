@@ -87,7 +87,7 @@ final class YouTubeQuickSearchTests: XCTestCase {
             sourceURL: nil,
             trackID: nil,
             availableLocally: false,
-            canImport: true
+            canImport: false
         )
     }
 }

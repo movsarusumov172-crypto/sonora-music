@@ -101,6 +101,10 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
         try await onSearch(query, source, searchMode, limit, offset)
     }
 
+    func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
+        throw Self.unexpected("youtubePlaylist")
+    }
+
     func tracks(limit: Int, offset: Int) async throws -> Page<Track> {
         try await onTracks(limit, offset)
     }

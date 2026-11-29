@@ -33,6 +33,7 @@ from app.schemas import (
     QueueInput,
     TrackInput,
     TrackUpdate,
+    YouTubePlaylistOut,
 )
 from app.signing import signed_url, verify_signature
 from app.storage_lock import serialize_storage
@@ -617,6 +618,13 @@ def discover_categories():
     return page(items, len(items), len(items), 0)
 
 
+@app.get(PREFIX + "/youtube/playlists/{playlist_id}", response_model=YouTubePlaylistOut)
+def youtube_playlist(playlist_id: str):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{10,80}", playlist_id):
+        raise HTTPException(422, "Некорректный идентификатор плейлиста YouTube")
+    return YouTubeProvider().playlist(playlist_id)
+
+
 @app.get(PREFIX + "/discover/categories/{category_id}/items")
 def discover_category_items(
     category_id: str,
@@ -671,11 +679,9 @@ def import_from_provider(payload: ImportInput, db: Session = DB):
     db.add(job)
     db.commit()
     try:
-        function = (
-            "app.media.process_youtube" if job.source == "youtube" else "app.media.process_import"
-        )
         Queue("audio", connection=Redis.from_url(settings.redis_url)).enqueue(
-            function, job.id, job_timeout=1900
+            "app.media.process_youtube" if job.source == "youtube" else "app.media.process_import",
+            job.id, job_timeout=1900
         )
     except RedisError as error:
         db.delete(job)

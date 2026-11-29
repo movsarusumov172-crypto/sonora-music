@@ -7,6 +7,7 @@ struct YouTubeQuickSearchSheet: View {
     @Environment(YouTubeQuickSearchModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isFieldFocused: Bool
+    @State private var playlistSelection: YouTubePlaylistSelection?
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,9 @@ struct YouTubeQuickSearchSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .sheet(item: $playlistSelection) { selection in
+            YouTubePlaylistSheet(playlistID: selection.id)
+        }
         .task {
             isFieldFocused = true
         }
@@ -36,12 +40,18 @@ struct YouTubeQuickSearchSheet: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("Песня или исполнитель", text: $model.query)
+            TextField("Песня, исполнитель или ссылка на плейлист", text: $model.query)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($isFieldFocused)
-                .onSubmit { model.submit() }
+                .onSubmit {
+                    if let id = SearchViewModel.youtubePlaylistID(from: model.query) {
+                        playlistSelection = YouTubePlaylistSelection(id: id)
+                    } else {
+                        model.submit()
+                    }
+                }
             if !model.query.isEmpty {
                 Button {
                     model.query = ""
@@ -64,7 +74,7 @@ struct YouTubeQuickSearchSheet: View {
             ContentUnavailableView(
                 "Что послушать?",
                 systemImage: "music.note.list",
-                description: Text("Напишите название песни или исполнителя — найдём на YouTube.")
+                description: Text("Введите песню или вставьте ссылку на YouTube-плейлист.")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading:

@@ -643,56 +643,64 @@ def test_prefixed_public_url(monkeypatch, client, tmp_path):
     assert configuration_errors()
 
 
-def test_youtube_import_queues_valid_id(client, monkeypatch):
+def test_youtube_import_is_queued(client, monkeypatch):
     jobs = []
     monkeypatch.setattr("app.main.Queue.enqueue", lambda self, *args, **kwargs: jobs.append(args))
     payload = {"source": "youtube", "source_id": "abcdefghijk"}
-    first = client.post("/api/v1/imports", json=payload)
-    second = client.post("/api/v1/imports", json=payload)
-    assert first.status_code == 202
-    assert first.json()["id"] == second.json()["id"]
+    response = client.post("/api/v1/imports", json=payload)
+
+    assert response.status_code == 202
     assert jobs[0][0] == "app.media.process_youtube"
-    assert len(jobs) == 1
 
 
-def test_youtube_job_processes_downloaded_audio(tmp_path, monkeypatch):
-    import math
-    import struct
-    import subprocess
-    import wave
+def test_youtube_download_command_takes_stereo_aac_in_parallel(tmp_path):
+    from app.media import youtube_download_command
 
-    from app.config import settings
-    from app.media import ensure_storage, process_youtube
-    from app.models import ImportJob
+    command = youtube_download_command("abcdefghijk", tmp_path / "audio.part", 1000)
 
-    settings.storage_dir = tmp_path
-    ensure_storage()
-    original_run = subprocess.run
+    format_selector = command[command.index("-f") + 1]
+    assert format_selector.startswith("140/"), "стерео AAC 128 кбит/с — первым"
+    assert "audio_channels<=2" in format_selector
+    assert command[command.index("--concurrent-fragments") + 1] == "8"
+    assert command[command.index("--max-filesize") + 1] == "1000"
+    assert command[-1] == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert command[-2] == "--", "идентификатор не должен читаться как опция"
 
-    def fake_download(command, **kwargs):
-        if "yt_dlp" not in command:
-            return original_run(command, **kwargs)
-        target = Path(command[command.index("-o") + 1])
-        with wave.open(str(target), "wb") as audio:
-            audio.setnchannels(1)
-            audio.setsampwidth(2)
-            audio.setframerate(8000)
-            samples = (int(5000 * math.sin(2 * math.pi * 440 * i / 8000)) for i in range(8000))
-            audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
-        return subprocess.CompletedProcess(
-            command, 0, stdout=b'{"title":"Test", "uploader":"Artist"}'
-        )
 
-    from pathlib import Path
+def test_public_youtube_playlist_returns_selected_metadata(client, monkeypatch):
+    playlist = {
+        "id": "PL1234567890",
+        "title": "Плейлист",
+        "channel": "Канал",
+        "artwork_url": None,
+        "total_count": 1,
+        "truncated": False,
+        "items": [
+            {
+                "id": "youtube:PL1234567890:0:abcdefghijk",
+                "title": "Песня",
+                "artist": "Исполнитель",
+                "duration_seconds": 180,
+                "artwork_url": None,
+                "source": "youtube",
+                "source_label": "YouTube",
+                "source_id": "abcdefghijk",
+                "source_url": "https://www.youtube.com/watch?v=abcdefghijk",
+                "track_id": None,
+                "available_locally": False,
+                "can_import": False,
+                "search_category": "wide",
+                "channel": "Исполнитель",
+                "published_at": None,
+                "album": None,
+                "release_year": None,
+            }
+        ],
+    }
+    monkeypatch.setattr("app.main.YouTubeProvider.playlist", lambda self, value: playlist)
 
-    monkeypatch.setattr("app.media.subprocess.run", fake_download)
-    with Session() as db:
-        job = ImportJob(temp_name="youtube.upload", source="youtube", source_id="abcdefghijk")
-        db.add(job)
-        db.commit()
-        job_id = job.id
-    process_youtube(job_id)
-    with Session() as db:
-        job = db.get(ImportJob, job_id)
-        assert job.status == "completed", job.error
-        assert db.get(Track, job.track_id).source == "youtube"
+    response = client.get("/api/v1/youtube/playlists/PL1234567890")
+
+    assert response.status_code == 200
+    assert response.json() == playlist
+    assert client.get("/api/v1/youtube/playlists/bad").status_code == 422

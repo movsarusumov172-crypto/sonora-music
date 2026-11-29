@@ -20,6 +20,7 @@ All paths relative to `/api/v1`.
 |---|---|---|---|
 | GET | /health | — | 200 Health |
 | GET | /search | q, source, search_mode, limit, offset | 200 SearchResultPage |
+| GET | /youtube/playlists/{playlist_id} | public YouTube playlist ID | 200 YouTubePlaylist |
 | GET | /discover/categories | — | 200 DiscoverCategoryPage |
 | GET | /discover/categories/{category_id}/items | limit, offset | 200 SearchResultPage |
 | GET | /tracks | limit, offset | 200 TrackPage |
@@ -61,6 +62,8 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 - **MusicBrainz is an additional catalog only.** It never filters, narrows or replaces YouTube results: its entries come as a separate block after the YouTube block, each labelled `source = "musicbrainz"`. A missing or failing MusicBrainz never breaks the search — the catalog just stays silent.
 - Every result states its origin explicitly: `source` (`library` / `youtube` / `musicbrainz`), `source_label` (human readable) and `search_category` (`library` / `wide` / `music` / `catalog`). Original YouTube metadata is preserved as is: `channel`, `published_at`, `artwork_url`, `duration_seconds`.
 - **No copyright inference.** The server does not decide whether a recording is official, licensed or free based on channel size, popularity or the unofficial nature of a release. No result carries such a flag, and clients must not derive one.
+- **YouTube playlist links:** the client extracts the `list` ID from an HTTPS YouTube URL and calls `GET /youtube/playlists/{playlist_id}`. The backend uses `playlists.list`, `playlistItems.list`, and `videos.list`; it returns playlist metadata, ordered video metadata, and at most 200 entries (`truncated=true` when more exist). The client can select all or individual entries and play that selection in the official YouTube IFrame player. This endpoint never downloads audio or video.
+- YouTube imports use yt-dlp on the worker; the client can then save the imported track to the device. YouTube API policies restrict downloading and offline playback; source availability and rights must be respected.
 
 ### Search intent
 
@@ -69,7 +72,7 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 - `all` keeps the query as is. The other modes add terms (`audio`, `remix`, `slowed reverb`, `sped up`, `phonk`, `official video`) and the resolver never drops a term the user already typed.
 - The request language follows the query: Cyrillic → `relevanceLanguage=ru`, otherwise `en`.
 
-2. If available, play using the stream-link endpoint. Otherwise, if `can_import=true`, POST /imports with `{"source":"provider_name","source_id":"provider_specific_id"}`. The backend resolves a supported provider and checks permission. YouTube search uses the Data API; import queues the selected video ID for audio processing. Display an honest unavailable state when `can_import=false`. Do not bypass provider restrictions or DRM.
+2. If available, play using the stream-link endpoint. Otherwise, if `can_import=true`, POST /imports with `{"source":"direct_url","source_id":"https://..."}`. The backend validates the HTTPS host against `ALLOWED_IMPORT_HOSTS`. YouTube results have `can_import=false`; display the official embedded player instead. Do not bypass provider restrictions or DRM.
 3. For personal audio files, POST /uploads (multipart/form-data, field `file`, optional `title` and `artist`). Both import endpoints return HTTP 202 and an ImportJob.
 4. Poll GET /imports/{id} approximately every 1–2 seconds while visible; back off on temporary errors. Status is queued, processing, completed, failed. Progress may be null if unknown. Completed jobs have non-null track_id and progress=100; failed jobs include a useful error message.
 5. Import deduplication: repeating a provider/source ID returns the existing active or completed job if the referenced file still exists. Uploads deduplicate by content hash. Never create duplicate audio storage for a repeated successful import.
@@ -79,7 +82,7 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 
 - YouTube Data API does not expose a personal home feed, so recommendations are a fixed set of YouTube music categories: `GET /discover/categories` returns `{id, title, language: ru|foreign, mood: hits|sad|love}`.
 - `GET /discover/categories/{id}/items` returns a SearchResultPage of YouTube videos for the category: YouTube search in the Music category with a category-specific query, region and relevance language, videos longer than 12 minutes excluded. Results are cached on the server for 6 hours to stay within the API quota. Unknown category: 404; missing YouTube key or YouTube failure: 503.
-- Items are metadata only (`source = "youtube"`). The iOS client opens them on a song page: it can queue the video for import on the VPS and then play the imported track in the app's own player with background audio, or fall back to the official YouTube embedded player. It orders categories by the user's listening history stored on the device.
+- Items use `source = "youtube"` and can play through the embedded YouTube player or be imported by the worker. Categories are ordered by the user's listening history stored on the device.
 
 ## Audio delivery: mandatory AVPlayer compatibility
 

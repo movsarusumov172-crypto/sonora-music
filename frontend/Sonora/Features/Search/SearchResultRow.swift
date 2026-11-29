@@ -10,7 +10,10 @@ struct SearchResultRow: View {
     @Environment(LibraryStore.self) private var library
     @Environment(SearchViewModel.self) private var search
     @Environment(AudioPlaybackManager.self) private var playback
+    @Environment(ListeningProfileStore.self) private var profile
+    @Environment(\.expandPlayer) private var expandPlayer
     @State private var isOpening = false
+    @State private var isYouTubePlayerPresented = false
     @State private var playError: String?
 
     var body: some View {
@@ -23,14 +26,17 @@ struct SearchResultRow: View {
             .buttonStyle(.plain)
             .accessibilityHint("Воспроизвести")
         } else if isYouTubeResult {
-            // Отдельная страница песни: там «Слушать», плейлист и скачивание.
-            NavigationLink {
-                SongView(result: result, categoryID: categoryID)
+            Button {
+                profile.recordYouTubePlay(result, categoryID: categoryID)
+                isYouTubePlayerPresented = true
             } label: {
                 rowContent(trailing: youTubeIndicator)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Открыть страницу песни")
+            .accessibilityHint("Слушать во встроенном плеере YouTube")
+            .sheet(isPresented: $isYouTubePlayerPresented) {
+                YouTubePlayerSheet(result: result)
+            }
         } else {
             rowContent(trailing: importControl)
         }
@@ -189,6 +195,7 @@ struct SearchResultRow: View {
             do {
                 let track = try await search.playableTrack(id: trackID, library: library)
                 playback.play([track], startingAt: 0)
+                expandPlayer()
             } catch is CancellationError {
                 // Строка ушла с экрана: запускать нечего, и ошибки для показа нет.
                 playError = nil
