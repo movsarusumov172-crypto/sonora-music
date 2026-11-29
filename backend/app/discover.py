@@ -4,6 +4,9 @@
 категории YouTube с заранее заданными запросами. Порядок подборок на главной выбирает
 приложение по истории прослушиваний пользователя.
 
+В запросах есть слова «официальный клип» / «official music video»: без них YouTube отдаёт
+часовые сборники и радио, а с ними — песни. Часовая длительность отсекается отдельно.
+
 Каждый поиск стоит 100 единиц суточной квоты ключа, поэтому результаты кешируются.
 """
 
@@ -40,12 +43,52 @@ class Category:
 
 
 CATEGORIES = (
-    Category("ru_hits", "Русские хиты", "ru", "hits", "русские хиты", "RU", "ru"),
-    Category("foreign_hits", "Зарубежные хиты", "foreign", "hits", "top hits", "US", "en"),
-    Category("ru_sad", "Русские грустные", "ru", "sad", "грустные песни", "RU", "ru"),
-    Category("foreign_sad", "Зарубежные грустные", "foreign", "sad", "sad songs", "US", "en"),
-    Category("ru_love", "Русские о любви", "ru", "love", "песни о любви", "RU", "ru"),
-    Category("foreign_love", "Зарубежные о любви", "foreign", "love", "love songs", "US", "en"),
+    Category("ru_hits", "Русские хиты", "ru", "hits", "хиты официальный клип", "RU", "ru"),
+    Category(
+        "foreign_hits",
+        "Зарубежные хиты",
+        "foreign",
+        "hits",
+        "top hits official music video",
+        "US",
+        "en",
+    ),
+    Category(
+        "ru_sad",
+        "Русские грустные",
+        "ru",
+        "sad",
+        "грустные песни официальный клип",
+        "RU",
+        "ru",
+    ),
+    Category(
+        "foreign_sad",
+        "Зарубежные грустные",
+        "foreign",
+        "sad",
+        "sad songs official video",
+        "US",
+        "en",
+    ),
+    Category(
+        "ru_love",
+        "Русские о любви",
+        "ru",
+        "love",
+        "песни о любви официальный клип",
+        "RU",
+        "ru",
+    ),
+    Category(
+        "foreign_love",
+        "Зарубежные о любви",
+        "foreign",
+        "love",
+        "love songs official video",
+        "US",
+        "en",
+    ),
 )
 CATEGORIES_BY_ID = {category.id: category for category in CATEGORIES}
 
@@ -110,11 +153,20 @@ def fetch_category_items(category: Category) -> list[dict]:
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
         raise HTTPException(503, f"Не удалось получить подборку «{category.title}»") from error
 
+    items = select_songs(videos, durations)
+    return items
+
+
+def select_songs(videos: list[dict], durations: dict[str, float]) -> list[dict]:
+    """Оставляет песни: с известной длительностью и не длиннее лимита.
+
+    Без длительности — прямой эфир, радио или недоступное видео: в подборке им не место.
+    """
     items = []
     for video in videos:
         video_id = video["id"]["videoId"]
         duration = durations.get(video_id)
-        if duration is not None and duration > MAX_SONG_DURATION_SECONDS:
+        if duration is None or duration > MAX_SONG_DURATION_SECONDS:
             continue
         items.append(youtube_item(video_id, video["snippet"], duration))
     return items

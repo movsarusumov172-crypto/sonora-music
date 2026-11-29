@@ -112,3 +112,24 @@ def test_youtube_item_unescapes_html():
     assert item["title"] == "Don't Stop & Go"
     assert item["artist"] == "A&B"
     assert item["duration_seconds"] == 180.0
+
+
+def test_select_songs_keeps_only_videos_with_known_short_duration():
+    videos = [
+        {"id": {"videoId": "song"}, "snippet": {"title": "Song", "channelTitle": "A"}},
+        {"id": {"videoId": "short"}, "snippet": {"title": "Short", "channelTitle": "B"}},
+        {"id": {"videoId": "mix"}, "snippet": {"title": "Mix", "channelTitle": "C"}},
+        {"id": {"videoId": "gone"}, "snippet": {"title": "Gone", "channelTitle": "D"}},
+    ]
+    durations = {"song": 200.0, "short": 60.0, "mix": 3600.0}
+
+    songs = discover.select_songs(videos, durations)
+
+    assert [song["source_id"] for song in songs] == ["song", "short"]
+
+
+def test_categories_use_queries_that_return_songs():
+    for category in discover.CATEGORIES:
+        assert "официальный клип" in category.query or "official" in category.query
+        assert category.region_code in {"RU", "US"}
+        assert category.relevance_language in {"ru", "en"}
