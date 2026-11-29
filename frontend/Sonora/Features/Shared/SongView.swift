@@ -129,7 +129,9 @@ struct SongView: View {
             .controlSize(.large)
             .font(.body.weight(.semibold))
             .glassButtonStyle()
-        } else if let phase = importPhase {
+        } else if let phase = importPhase, phase.isActive {
+            importStatus(phase)
+        } else if let phase = importPhase, case .failed = phase {
             importStatus(phase)
         } else {
             Button {
