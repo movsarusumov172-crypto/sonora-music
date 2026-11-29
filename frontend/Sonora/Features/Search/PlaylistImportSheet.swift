@@ -19,11 +19,13 @@ struct PlaylistImportSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Список песен") {
+                Section {
                     TextEditor(text: $text)
                         .frame(minHeight: 120)
                     Button("Открыть файл") { isImportingFile = true }
                     Button("Прочитать список") { parse(Data(text.utf8)) }
+                } header: {
+                    Text("Список песен")
                 } footer: {
                     Text("Текст: исполнитель - название, по одной песне на строку. Поддерживаются CSV и JSON Spotify.")
                 }
