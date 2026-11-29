@@ -37,6 +37,7 @@ struct SectionHeader<Destination: View>: View {
 extension SectionHeader where Destination == EmptyView {
     init(_ title: String) {
         self.title = title
+        self.actionTitle = "Все"
         self.destination = nil
     }
 }
