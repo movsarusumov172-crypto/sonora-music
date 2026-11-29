@@ -9,8 +9,10 @@ struct HomeView: View {
     @Environment(ListeningHistoryStore.self) private var history
     @Environment(HomeViewModel.self) private var home
     @Environment(DiscoverStore.self) private var discover
+    @Environment(YouTubeQuickSearchModel.self) private var quickSearch
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.appDependencies) private var dependencies
+    @State private var isQuickSearchPresented = false
 
     var body: some View {
         NavigationStack {
@@ -22,6 +24,20 @@ struct HomeView: View {
                 }
             }
             .navigationTitle("Главная")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        quickSearch.reset()
+                        isQuickSearchPresented = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Поиск на YouTube")
+                }
+            }
+        }
+        .sheet(isPresented: $isQuickSearchPresented) {
+            YouTubeQuickSearchSheet()
         }
     }
 

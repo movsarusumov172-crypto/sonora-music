@@ -85,6 +85,9 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
         throw TestMusicAPI.unexpected("importJob")
     }
     var onTrack: (UUID) async throws -> Track = { _ in throw TestMusicAPI.unexpected("track") }
+    var onSearch: (String, SearchSource, Int, Int) async throws -> Page<SearchResult> = {
+        _, _, _, _ in throw TestMusicAPI.unexpected("search")
+    }
 
     private static func unexpected(_ method: String) -> TestFailure {
         TestFailure(message: "Неожиданный вызов \(method)")
@@ -95,7 +98,7 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
     func search(
         query: String, source: SearchSource, limit: Int, offset: Int
     ) async throws -> Page<SearchResult> {
-        throw Self.unexpected("search")
+        try await onSearch(query, source, limit, offset)
     }
 
     func tracks(limit: Int, offset: Int) async throws -> Page<Track> {

@@ -58,6 +58,7 @@ extension View {
             .environment(dependencies.settingsModel)
             .environment(dependencies.discover)
             .environment(dependencies.listeningProfile)
+            .environment(dependencies.quickSearch)
             .environment(\.artworkCache, dependencies.artworkCache)
             .environment(\.appDependencies, dependencies)
     }

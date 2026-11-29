@@ -243,7 +243,7 @@ actor MockAPIClient: MusicAPI {
         limit: Int,
         offset: Int
     ) async throws -> Page<SearchResult> {
-        let items = (1...8).map { number in
+        let items = (1...8).map { number -> SearchResult in
             SearchResult(
                 id: "youtube:\(categoryID)-\(number)",
                 title: "Демо-видео \(number)",
@@ -314,11 +314,19 @@ actor MockAPIClient: MusicAPI {
 /// с настоящей медиатекой.
 enum PreviewFixtures {
     static let tracks: [Track] = (1...12).map { number in
-        Track(
+        makeTrack(number)
+    }
+
+    /// Поля считаем по отдельности: длинное выражение в одну строку компилятор
+    /// не успевает разобрать в отладочной сборке.
+    private static func makeTrack(_ number: Int) -> Track {
+        let artist = number.isMultiple(of: 2) ? "Демо-исполнитель А" : "Демо-исполнитель Б"
+        let album: String? = number <= 6 ? "Демо-альбом" : nil
+        return Track(
             id: UUID(),
             title: "Демо-трек \(number)",
-            artist: number.isMultiple(of: 2) ? "Демо-исполнитель А" : "Демо-исполнитель Б",
-            album: number <= 6 ? "Демо-альбом" : nil,
+            artist: artist,
+            album: album,
             durationSeconds: Double(150 + number * 13),
             artworkURL: nil,
             streamURL: nil,

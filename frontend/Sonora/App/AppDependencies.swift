@@ -21,6 +21,8 @@ final class AppDependencies {
     let settingsModel: SettingsViewModel
     let discover: DiscoverStore
     let listeningProfile: ListeningProfileStore
+    /// Поиск песни на YouTube с главной — по кнопке-лупе.
+    let quickSearch: YouTubeQuickSearchModel
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
     let storageWarning: String?
     /// Контейнер SwiftData живёт столько же, сколько его `mainContext` в офлайн-хранилище.
@@ -63,6 +65,7 @@ final class AppDependencies {
         home = HomeViewModel(api: api)
         search = SearchViewModel(api: api, historyStore: SearchHistoryStore())
         discover = DiscoverStore(api: api)
+        quickSearch = YouTubeQuickSearchModel(api: api)
         // В режиме разработки профиль не сохраняется, чтобы не смешиваться с настоящим.
         listeningProfile = ListeningProfileStore(
             fileURL: storeInMemory ? nil : locations.listeningProfile
