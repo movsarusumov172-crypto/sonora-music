@@ -1,0 +1,165 @@
+import SwiftUI
+
+/// Строка результата поиска: доступность, импорт и воспроизведение.
+struct SearchResultRow: View {
+    let result: SearchResult
+
+    @Environment(ImportService.self) private var imports
+    @Environment(LibraryStore.self) private var library
+    @Environment(SearchViewModel.self) private var search
+    @Environment(AudioPlaybackManager.self) private var playback
+    @State private var isOpening = false
+    @State private var playError: String?
+
+    var body: some View {
+        if let trackID = playableTrackID {
+            Button {
+                play(trackID)
+            } label: {
+                rowContent(trailing: playIndicator)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Воспроизвести")
+        } else {
+            rowContent(trailing: importControl)
+        }
+    }
+
+    /// Трек уже на сервере или только что импортирован.
+    private var playableTrackID: UUID? {
+        if result.availableLocally, let trackID = result.trackID {
+            return trackID
+        }
+        if case .completed(let trackID)? = imports.phase(for: result) {
+            return trackID
+        }
+        return nil
+    }
+
+    private func rowContent(trailing: some View) -> some View {
+        HStack(spacing: Spacing.small) {
+            ArtworkView(searchResult: result, pointSize: ArtworkSize.row)
+                .frame(width: ArtworkSize.row, height: ArtworkSize.row)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.title)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                if let message = statusMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: Spacing.xSmall)
+            trailing
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var subtitle: String {
+        var parts = [result.artist]
+        if let duration = result.durationSeconds {
+            parts.append(PlaybackTimeFormatter.string(from: duration))
+        }
+        if !result.availableLocally {
+            parts.append(result.source.capitalized)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var statusMessage: String? {
+        if let playError {
+            return playError
+        }
+        if case .failed(let message)? = imports.phase(for: result) {
+            return message
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private var playIndicator: some View {
+        if isOpening {
+            ProgressView()
+        } else {
+            Image(systemName: "play.circle.fill")
+                .font(.title2)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var importControl: some View {
+        switch imports.phase(for: result) {
+        case .requesting?, .queued?:
+            progressLabel("В очереди")
+        case .processing(let progress)?:
+            progressLabel(progress.map { "\($0)%" } ?? "Обработка")
+        case .failed?:
+            Button {
+                imports.startImport(result)
+            } label: {
+                Label("Повторить", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        case .completed?:
+            // Готовый импорт показывается кнопкой воспроизведения (см. playableTrackID).
+            EmptyView()
+        case nil:
+            availabilityControl
+        }
+    }
+
+    @ViewBuilder
+    private var availabilityControl: some View {
+        if result.canImport {
+            Button {
+                imports.startImport(result)
+            } label: {
+                Label("Импорт", systemImage: "plus.circle")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("Импортировать «\(result.title)» на сервер")
+        } else {
+            Text("Недоступно")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Источник не разрешает импорт")
+        }
+    }
+
+    private func progressLabel(_ text: String) -> some View {
+        HStack(spacing: Spacing.xxSmall) {
+            ProgressView()
+                .controlSize(.small)
+            Text(text)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func play(_ trackID: UUID) {
+        isOpening = true
+        playError = nil
+        Task {
+            do {
+                let track = try await search.playableTrack(id: trackID, library: library)
+                playback.play([track], startingAt: 0)
+            } catch is CancellationError {
+                // Строка ушла с экрана: запускать нечего, и ошибки для показа нет.
+                playError = nil
+            } catch {
+                playError = "Не удалось открыть трек: \(error.localizedDescription)"
+            }
+            isOpening = false
+        }
+    }
+}

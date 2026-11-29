@@ -1,0 +1,85 @@
+# Personal Music — API contract v1.0.0
+
+Status: agreed starting specification for backend and iOS implementation; not a report of deployed functionality.
+Machine-readable source of truth: `shared/openapi.json` (OpenAPI 3.1). Both agents must use the same files. No unilateral breaking changes; update both files and notify the other agent if an interface changes.
+
+## Transport and conventions
+
+- Base URL: `https://YOUR_VPS_DOMAIN/api/v1`. The domain is configurable in iOS settings; no production URL or token is supplied by this contract.
+- JSON UTF-8, snake_case keys, UUID identifiers, ISO 8601 UTC timestamps, seconds for durations/positions, bytes for sizes, kbit/s for bitrate.
+- Normal API requests use `Authorization: Bearer <TOKEN>`. Store the token in iOS Keychain and in server environment secrets; never log it. Health check is public and reveals no sensitive information.
+- List endpoints return `{ "items": [], "total": 0, "limit": 50, "offset": 0 }`. Default limit 50, max 100, offset 0. Search source: all (default), library, youtube. Search uses the same pagination shape; external provider pagination may be mapped internally.
+- Error body: `{ "code": "track_not_found", "message": "Track not found", "details": null }`. Normalize framework validation errors to this shape. Use 401 invalid/missing bearer, 403 forbidden/invalid signed URL, 404 missing resource, 409 conflict, 422 invalid payload, 429 rate limited, 507 insufficient storage. 204 responses have no body.
+- Nullable response fields must be included with null when absent. Clients tolerate additive fields. No audio or images embedded as base64 in JSON.
+
+## Endpoints
+
+All paths relative to `/api/v1`.
+
+| Method | Path | Request | Success |
+|---|---|---|---|
+| GET | /health | — | 200 Health |
+| GET | /search | q, source, limit, offset | 200 SearchResultPage |
+| GET | /tracks | limit, offset | 200 TrackPage |
+| GET | /tracks/{id} | — | 200 Track |
+| DELETE | /tracks/{id} | — | 204 |
+| POST | /tracks/{id}/stream-link | — | 200 StreamLink |
+| GET, HEAD | /tracks/{id}/stream | exp, sig; optional Range header | 200/206 binary or headers |
+| GET | /tracks/{id}/artwork | exp, sig | 200 binary image |
+| POST | /imports | ImportRequest | 202 ImportJob |
+| GET | /imports/{id} | — | 200 ImportJob |
+| POST | /uploads | multipart file, optional title, artist | 202 ImportJob |
+| GET | /favorites | limit, offset | 200 TrackPage |
+| POST, DELETE | /favorites/{track_id} | — | 204 |
+| GET | /playlists | limit, offset | 200 PlaylistPage |
+| POST | /playlists | PlaylistCreate | 201 Playlist |
+| PATCH | /playlists/{id} | PlaylistPatch | 200 Playlist |
+| DELETE | /playlists/{id} | — | 204 |
+| GET | /playlists/{id}/tracks | limit, offset | 200 TrackPage |
+| POST | /playlists/{id}/tracks | PlaylistAdd | 204 |
+| DELETE | /playlists/{id}/tracks/{track_id} | — | 204 |
+| PUT | /playlists/{id}/tracks/order | PlaylistOrder | 204 |
+| GET | /history | limit, offset | 200 HistoryEntryPage |
+| POST | /history | HistoryCreate | 201 HistoryEntry |
+| GET | /recommendations | limit, offset | 200 TrackPage |
+| GET, PUT | /queue | PUT: Queue | 200 Queue |
+| GET, PUT | /playback/state | PUT: PlaybackUpdate | 200 PlaybackState |
+| GET | /storage | — | 200 Storage |
+
+Every request and response schema is specified in `openapi.json`. Path identifiers are UUIDs. The signed playback and artwork routes are exceptions to bearer authentication.
+
+## Search and import lifecycle
+
+1. Search via GET /search?q=...&source=all. For an existing library item, `available_locally=true` means **on the VPS**, not downloaded to iPhone. `track_id` is the UUID of that server track.
+2. If available, play using the stream-link endpoint. Otherwise, if `can_import=true`, POST /imports with `{"source":"provider_name","source_id":"provider_specific_id"}`. The backend resolves a supported provider and checks permission. YouTube Data API is metadata only; its results are not importable by default. Display an honest unavailable state when `can_import=false`. Do not bypass provider restrictions or DRM.
+3. For personal audio files, POST /uploads (multipart/form-data, field `file`, optional `title` and `artist`). Both import endpoints return HTTP 202 and an ImportJob.
+4. Poll GET /imports/{id} approximately every 1–2 seconds while visible; back off on temporary errors. Status is queued, processing, completed, failed. Progress may be null if unknown. Completed jobs have non-null track_id and progress=100; failed jobs include a useful error message.
+5. Import deduplication: repeating a provider/source ID returns the existing active or completed job if the referenced file still exists. Uploads deduplicate by content hash. Never create duplicate audio storage for a repeated successful import.
+6. On completion, GET /tracks/{track_id}, then request a fresh signed stream link. Refresh library. No fake success states.
+
+## Audio delivery: mandatory AVPlayer compatibility
+
+- POST /tracks/{id}/stream-link requires bearer authorization and returns `{ "stream_url": "https://.../api/v1/tracks/.../stream?exp=...&sig=...", "expires_at": "..." }`.
+- Default signed URL validity: 6 hours (configurable). `exp` is Unix epoch seconds. `sig` is URL-safe HMAC-SHA256 with a dedicated server secret, covering resource kind, UUID and expiry (canonical message `stream:<uuid>:<exp>` or `artwork:<uuid>:<exp>`). Verify with constant-time comparison. Serve only via HTTPS. Reject expired, altered or mismatched signatures. Do not log full signed query strings. The iOS client treats URLs as opaque; it never computes signatures.
+- Track.stream_url may be null; when non-null it is a signed URL, not a permanent public link. Always request a fresh stream-link before beginning a new playback session. On expiry during playback, obtain a new URL and resume from the saved position; no infinite retry loops. Obtain fresh URLs for queued tracks immediately before playback, not when queue is created.
+- Track.artwork_url is null or an absolute signed URL; use the same expiration mechanism with resource kind artwork. Refresh track metadata when artwork URLs expire. Cache artwork independently using track ID; Playlist.artwork_url may be the first track's artwork or null.
+- GET/HEAD support byte range requests, including open-ended and suffix ranges; return 206 with correct Content-Range and Content-Length; 416 for unsatisfiable supported range, including Content-Range: bytes */SIZE. Advertise Accept-Ranges: bytes. Full GET returns 200. HEAD has no body. Do not gzip audio or load whole files into RAM. Use correct content type, stable ETag, and Nginx internal file delivery where available. Multiple-range requests may be ignored with full 200.
+- Preferred compatible container/codec: M4A/AAC or MP3. If remuxing compatible audio is sufficient, avoid lossy re-encoding. Verify actual playback, seeking and range support on physical iPhone. No unsupported AVURLAsset HTTP header tricks or permanent bearer token in stream URL.
+- iOS AVPlayer streams by default; no persistent audio downloads unless user explicitly requests offline mode. Metadata and artwork caches are independent of VPS storage. Configure background audio and lock screen commands; test physical-device interruptions and route changes.
+
+## User data semantics
+
+- Favorite POST and DELETE are idempotent. Return 204 on repeated add/remove of a valid track.
+- Playlists contain unique track IDs, in ordered sequence. POST with an existing member returns 409. Reorder payload is `{"track_ids":[...]}` containing exactly all current members, once each, in the intended order. A conflicting member set returns 409. Client must fetch full list before reordering. Deleting a playlist never deletes its audio files.
+- Queue: `{"track_ids":[],"current_index":null,"shuffle":false,"repeat_mode":"off"}`. Duplicate tracks are allowed in queue. Index is zero-based; null for an empty queue, otherwise in bounds or null if no selection. Repeat modes: off, all, one. PUT replaces entire queue. Client owns immediate playback actions and persists the resulting queue, not one server request per playback tick.
+- Playback update: `{"track_id":null,"position_seconds":0,"is_playing":false}`. Server adds `updated_at` and returns PlaybackState. Null track requires zero position and false is_playing. Save on track change, pause, backgrounding and periodically (~15 seconds) during playback; restore position, but do not autoplay unexpectedly on app launch. Single-user last-write-wins; no multi-device realtime sync in v1.
+- History: `{"track_id":"<uuid>","position_seconds":42.5,"completed":false}`. Record on track end/change/stop; avoid event per time tick. Server generates id and played_at. GET newest first. Recommendations return library tracks only; simple history-based ranking is sufficient initially.
+- GET /storage returns used_bytes (managed media storage), limit_bytes (configured quota), free_bytes (usable capacity limited by quota and filesystem), track_count. No automatic deletion of user library files. DELETE /tracks/{id} is explicit and removes related playlist/favorite/queue/playback references transactionally; ensure history remains consistent (remove affected history records in v1).
+
+## Development and acceptance
+
+Backend agent implements this contract, exports FastAPI runtime OpenAPI separately and compares required routes, methods, payloads and statuses to the canonical contract. Do not overwrite canonical files without coordination. Normalize errors and signed stream handling. Include tests for auth, invalid signatures, 200/206/416, seeking, CRUD, queue validation, quota, import job failure and restart recovery. Use an owned/generated test audio file, not unauthorized source downloads.
+
+iOS agent implements typed Codable models and APIClient based on the canonical spec. MockAPIClient must use these same models and remain development-only. Explicitly handle loading/empty/error states, signed URL refresh, offline network errors, and 204 responses. Run Xcode build and physical-device audio checks where the environment permits; report anything untested.
+
+Both agents: do not wait for the other agent to create the contract. This is the initial shared specification. Server base URL and token are runtime configuration. Integration is complete only after real VPS deployment and an iPhone end-to-end search/import/stream/seek/background playback test; this document does not claim that has been done.

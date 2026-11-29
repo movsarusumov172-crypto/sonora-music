@@ -1,0 +1,16 @@
+# Local secrets, databases, media, virtual environments and build artifacts
+backend/.local/
+backend/.env
+backend/.venv/
+backend/.cache/
+backend/.tmp/
+backend/storage/
+backend/*.db
+backend/certs/
+backend/*.sql.gz
+frontend/.build/
+frontend/.swiftpm/
+frontend/build/
+frontend/DerivedData/
+*.xcuserstate
+.DS_Store

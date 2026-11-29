@@ -1,0 +1,105 @@
+name: iOS frontend
+
+# Запуск только вручную (Actions → iOS frontend → Run workflow): минуты macOS ограничены.
+on:
+  workflow_dispatch:
+    inputs:
+      run_simulator_tests:
+        description: "Дополнительно прогнать unit-тесты в iOS-симуляторе (дольше)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  preflight:
+    name: Linux — синтаксис, ядро и тесты
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Версия Swift
+        run: swift --version
+
+      - name: Синтаксис всех Swift-файлов (включая SwiftUI)
+        shell: bash
+        run: |
+          status=0
+          while IFS= read -r file; do
+            if ! swiftc -frontend -parse "$file"; then
+              echo "::error file=frontend/$file::Ошибка синтаксиса"
+              status=1
+            fi
+          done < <(find Sonora SonoraTests -name '*.swift' | sort)
+          exit $status
+
+      - name: Отчёт форматтера (не блокирует сборку)
+        continue-on-error: true
+        run: swift format lint --recursive Sonora SonoraTests Package.swift
+
+      - name: Сборка ядра
+        run: swift build
+
+      - name: Unit-тесты ядра
+        run: swift test
+
+  ios:
+    name: macOS — сборка приложения
+    needs: preflight
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Выбор Xcode 16.4
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+
+      - name: Версии
+        run: xcodebuild -version
+
+      - name: Проверка проекта
+        run: xcodebuild -list -project Sonora.xcodeproj
+
+      - name: Сборка для iPhone без подписи
+        run: |
+          xcodebuild build \
+            -project Sonora.xcodeproj \
+            -scheme Sonora \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Упаковка .ipa без подписи
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/Sonora.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../Sonora-unsigned.ipa Payload
+
+      - name: Загрузка .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sonora-unsigned-ipa
+          path: frontend/build/Sonora-unsigned.ipa
+          retention-days: 14
+
+      - name: Unit-тесты в симуляторе
+        if: ${{ inputs.run_simulator_tests }}
+        run: |
+          xcodebuild test \
+            -project Sonora.xcodeproj \
+            -scheme Sonora \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -derivedDataPath build/TestDerivedData \
+            CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,14 @@
+.venv/
+.cache/
+.tmp/
+.env
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+storage/
+*.pyc
+*.db
+certs/
+*.sql.gz
+
+.local/

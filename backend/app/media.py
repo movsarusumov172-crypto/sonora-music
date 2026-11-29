@@ -1,0 +1,288 @@
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import subprocess
+import time
+
+from app.config import settings
+from app.database import Session
+from app.models import ImportJob, Track
+from app.storage_lock import serialize_storage, storage_lock
+
+
+class MediaProcessingError(Exception):
+    pass
+
+
+FORMATS = {
+    "mp3": (".mp3", "audio/mpeg"),
+    "aac": (".aac", "audio/aac"),
+    "flac": (".flac", "audio/flac"),
+    "alac": (".m4a", "audio/mp4"),
+}
+
+
+def ensure_storage():
+    for folder in ("audio", "artwork", "temp"):
+        (settings.storage_dir / folder).mkdir(parents=True, exist_ok=True)
+
+
+def available_bytes():
+    ensure_storage()
+    used = sum(path.stat().st_size for path in settings.storage_dir.rglob("*") if path.is_file())
+    free = shutil.disk_usage(settings.storage_dir).free
+    return max(0, min(settings.storage_limit_bytes - used, free - settings.min_free_bytes))
+
+
+@serialize_storage
+def process_upload(job_id: str):
+    ensure_storage()
+    with Session() as db:
+        job = db.get(ImportJob, job_id)
+        if not job or job.status in ("completed", "failed"):
+            return
+        source = settings.storage_dir / "temp" / job.temp_name
+        job.status = "processing"
+        db.commit()
+        finished = False
+        try:
+            with source.open("rb") as media_file:
+                header = media_file.read(16)
+            is_mp3 = header.startswith(b"ID3") or (
+                len(header) >= 2 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0
+            )
+            is_audio = is_mp3 or header.startswith((b"fLaC", b"RIFF")) or header[4:8] == b"ftyp"
+            if not is_audio:
+                raise MediaProcessingError("Неподдерживаемый формат файла")
+            result = subprocess.run(
+                [
+                    "ffprobe",
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-v",
+                    "error",
+                    "-show_format",
+                    "-show_streams",
+                    "-of",
+                    "json",
+                    str(source),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            info = json.loads(result.stdout)
+            streams = [stream for stream in info["streams"] if stream.get("codec_type") == "audio"]
+            if not streams:
+                raise MediaProcessingError("Файл не содержит аудиодорожку")
+            audio = streams[0]
+            codec = audio.get("codec_name")
+            extension, mime = FORMATS.get(codec, (".m4a", "audio/mp4"))
+            compatible = codec in FORMATS
+            if codec in ("aac", "alac"):
+                extension, mime = ".m4a", "audio/mp4"
+            output = source.with_suffix(".processed.part")
+            output.unlink(missing_ok=True)
+            command = [
+                "ffmpeg",
+                "-nostdin",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-v",
+                "error",
+                "-i",
+                str(source),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-sn",
+                "-dn",
+            ]
+            if compatible:
+                command += ["-c:a", "copy"]
+            else:
+                bitrate = int(audio.get("bit_rate") or info["format"].get("bit_rate") or 128000)
+                command += ["-c:a", "aac", "-b:a", str(min(bitrate, 192000))]
+            output_format = {".mp3": "mp3", ".flac": "flac"}.get(extension, "ipod")
+            output_limit = available_bytes() - 1024 * 1024
+            if output_limit <= 0:
+                raise MediaProcessingError("Недостаточно места для обработки аудио")
+            command += ["-fs", str(output_limit), "-f", output_format, str(output)]
+            subprocess.run(command, check=True, capture_output=True, timeout=1800)
+            bitrate_probe = subprocess.run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "a:0",
+                    "-show_entries",
+                    "stream=bit_rate",
+                    "-of",
+                    "default=noprint_wrappers=1:nokey=1",
+                    str(output),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            duration_probe = subprocess.run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=duration",
+                    "-of",
+                    "default=noprint_wrappers=1:nokey=1",
+                    str(output),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            original_duration = float(info["format"].get("duration") or 0)
+            output_duration = float(duration_probe.stdout.strip())
+            if (
+                original_duration > 0
+                and output_duration + max(0.3, original_duration * 0.03) < original_duration
+            ):
+                raise MediaProcessingError("Обработанный файл обрезан; проверьте доступное место")
+            bitrate_text = bitrate_probe.stdout.strip()
+            bitrate_kbps = int(bitrate_text) // 1000 if bitrate_text.isdecimal() else None
+            digest = hashlib.sha256()
+            with output.open("rb") as media_file:
+                for chunk in iter(lambda: media_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            checksum = digest.hexdigest()
+            existing = db.query(Track).filter_by(sha256=checksum).first()
+            if existing:
+                job.track_id = existing.id
+            else:
+                tags = {key.lower(): value for key, value in info["format"].get("tags", {}).items()}
+                filename = checksum + extension
+                target = settings.storage_dir / "audio" / filename
+                size = output.stat().st_size
+                artwork_name = None
+                attached = [
+                    stream
+                    for stream in info["streams"]
+                    if stream.get("disposition", {}).get("attached_pic") == 1
+                ]
+                if attached and available_bytes() > 6 * 1024 * 1024:
+                    artwork_temp = source.with_suffix(".artwork.part")
+                    artwork_temp.unlink(missing_ok=True)
+                    subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-nostdin",
+                            "-protocol_whitelist",
+                            "file,pipe",
+                            "-v",
+                            "error",
+                            "-i",
+                            str(source),
+                            "-map",
+                            f"0:{attached[0]['index']}",
+                            "-frames:v",
+                            "1",
+                            "-vf",
+                            "scale=1000:1000:force_original_aspect_ratio=decrease",
+                            "-f",
+                            "image2",
+                            "-update",
+                            "1",
+                            "-vcodec",
+                            "mjpeg",
+                            str(artwork_temp),
+                        ],
+                        check=True,
+                        capture_output=True,
+                        timeout=30,
+                    )
+                    if artwork_temp.stat().st_size <= 5 * 1024 * 1024:
+                        artwork_name = checksum + ".jpg"
+                        os.replace(artwork_temp, settings.storage_dir / "artwork" / artwork_name)
+                os.replace(output, target)
+                track = Track(
+                    title=job.title or tags.get("title") or "Без названия",
+                    artist=job.artist or tags.get("artist") or "Неизвестный исполнитель",
+                    album=tags.get("album"),
+                    duration_seconds=float(info["format"].get("duration") or 0),
+                    source=job.source,
+                    source_id=job.source_id,
+                    bitrate_kbps=bitrate_kbps,
+                    file_size_bytes=size,
+                    file_name=filename,
+                    artwork_name=artwork_name,
+                    mime_type=mime,
+                    sha256=checksum,
+                )
+                db.add(track)
+                db.flush()
+                job.track_id = track.id
+            job.status = "completed"
+            job.progress = 100
+            db.commit()
+            finished = True
+        except (
+            MediaProcessingError,
+            ValueError,
+            KeyError,
+            OSError,
+            subprocess.SubprocessError,
+        ) as error:
+            db.rollback()
+            job = db.get(ImportJob, job_id)
+            job.status = "failed"
+            if isinstance(error, MediaProcessingError):
+                job.error = str(error)
+            else:
+                job.error = f"Не удалось обработать аудио: {type(error).__name__}"
+            db.commit()
+            finished = True
+        finally:
+            if finished:
+                source.unlink(missing_ok=True)
+                source.with_suffix(".processed.part").unlink(missing_ok=True)
+                source.with_suffix(".artwork.part").unlink(missing_ok=True)
+
+
+def process_import(job_id: str):
+    from app.direct_import import ImportErrorDetail, download_audio
+
+    ensure_storage()
+    with Session() as db:
+        job = db.get(ImportJob, job_id)
+        if not job or job.status in ("completed", "failed"):
+            return
+        source = settings.storage_dir / "temp" / job.temp_name
+        job.status = "processing"
+        db.commit()
+        source.unlink(missing_ok=True)
+        for attempt in range(3):
+            try:
+                with storage_lock():
+                    download_audio(job.source_id, source)
+                break
+            except (OSError, TimeoutError, http.client.HTTPException) as error:
+                source.unlink(missing_ok=True)
+                if attempt < 2:
+                    time.sleep(2**attempt)
+                    continue
+                job.status = "failed"
+                job.error = f"Не удалось получить файл: {type(error).__name__}"
+                db.commit()
+                return
+            except ImportErrorDetail as error:
+                source.unlink(missing_ok=True)
+                job.status = "failed"
+                job.error = str(error)
+                db.commit()
+                return
+    process_upload(job_id)

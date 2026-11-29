@@ -1,0 +1,13 @@
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Swift Package Manager (сборка ядра на Linux)
+.build/
+.swiftpm/
+Package.resolved
+
+# macOS
+.DS_Store
