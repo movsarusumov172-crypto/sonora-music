@@ -21,8 +21,9 @@ struct ServerConnection: Equatable, Sendable {
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         components?.queryItems = queryItems
         // URLComponents оставляет «+» как есть, а сервер читает его как пробел: «C++» → «C  ».
-        components?.percentEncodedQuery = components?.percentEncodedQuery?
-            .replacingOccurrences(of: "+", with: "%2B")
+        if let encodedQuery = components?.percentEncodedQuery {
+            components?.percentEncodedQuery = encodedQuery.replacingOccurrences(of: "+", with: "%2B")
+        }
         return components?.url
     }
 
