@@ -30,12 +30,15 @@ final class PhoneDownloadService {
     static let notFoundStatus = 404
 
     private(set) var phases: [String: Phase] = [:]
+    private(set) var queuedKeys: Set<String> = []
 
     @ObservationIgnored private let imports: ImportService
     @ObservationIgnored private let offline: OfflineStorageManager
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private let api: MusicAPI
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var batchQueue: [SearchResult] = []
+    @ObservationIgnored private var batchTask: Task<Void, Never>?
 
     init(
         imports: ImportService,
@@ -50,6 +53,7 @@ final class PhoneDownloadService {
     }
 
     func phase(for result: SearchResult) -> Phase? {
+        if queuedKeys.contains(result.importKey) { return .preparing }
         if case .saved(let trackID)? = phases[result.importKey], !offline.isSaved(trackID) {
             // Файл удалили в «На устройстве» — песню снова можно скачать.
             return nil
@@ -71,6 +75,38 @@ final class PhoneDownloadService {
         phases[key] = .preparing
         tasks[key] = Task { [weak self] in
             await self?.run(result, key: key)
+        }
+    }
+
+    /// Добавляет выбранные песни в последовательную очередь, чтобы не запускать
+    /// десятки одновременных загрузок на сервер и телефон.
+    func downloadSelected(_ results: [SearchResult]) {
+        for result in results {
+            let key = result.importKey
+            guard !queuedKeys.contains(key), phase(for: result)?.isActive != true else {
+                continue
+            }
+            if case .saved? = phase(for: result) { continue }
+            queuedKeys.insert(key)
+            batchQueue.append(result)
+        }
+        guard batchTask == nil, !batchQueue.isEmpty else { return }
+        batchTask = Task { await runBatch() }
+    }
+
+    private func runBatch() async {
+        defer { batchTask = nil }
+        while !batchQueue.isEmpty && !Task.isCancelled {
+            let result = batchQueue.removeFirst()
+            queuedKeys.remove(result.importKey)
+            download(result)
+            while phase(for: result)?.isActive == true && !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: Self.checkInterval)
+                } catch {
+                    return
+                }
+            }
         }
     }
 

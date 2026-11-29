@@ -6,6 +6,7 @@ struct YouTubePlaylistSheet: View {
 
     @Environment(SearchViewModel.self) private var search
     @Environment(AudioPlaybackManager.self) private var playback
+    @Environment(PhoneDownloadService.self) private var downloads
     @Environment(\.dismiss) private var dismiss
     @State private var playlist: YouTubePlaylist?
     @State private var selectedItemIDs: Set<String> = []
@@ -105,6 +106,12 @@ struct YouTubePlaylistSheet: View {
             }
 
             Section {
+                Button {
+                    downloads.downloadSelected(selectedItems)
+                } label: {
+                    Label("Скачать выбранное на телефон", systemImage: "arrow.down.circle")
+                }
+                .disabled(selectedItems.isEmpty)
                 Button(action: listenToSelection) {
                     Label("Слушать выбранное", systemImage: "play.fill")
                 }
@@ -120,9 +127,7 @@ struct YouTubePlaylistSheet: View {
                     YouTubePlayerSheet(results: selectedItems)
                 }
             } footer: {
-                Text(
-                    "Выбранные видео откроются во встроенном плеере YouTube."
-                )
+                Text("Песни скачиваются по очереди: сначала на сервер, затем на телефон.")
             }
         }
         .listStyle(.insetGrouped)
@@ -140,6 +145,7 @@ struct YouTubePlaylistSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                downloadStatus(item)
             }
             Spacer(minLength: Spacing.xSmall)
             Image(
@@ -154,6 +160,29 @@ struct YouTubePlaylistSheet: View {
                 .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func downloadStatus(_ item: SearchResult) -> some View {
+        switch downloads.phase(for: item) {
+        case .preparing?:
+            Text("В очереди")
+                .foregroundStyle(.secondary)
+        case .processing(let progress)?:
+            Text(progress.map { "Загрузка на сервер: \($0)%" } ?? "Загрузка на сервер")
+                .foregroundStyle(.secondary)
+        case .savingToPhone(let progress)?:
+            Text("На телефон: \(Int(progress * 100))%")
+                .foregroundStyle(.secondary)
+        case .saved?:
+            Text("Скачано на телефон")
+                .foregroundStyle(.green)
+        case .failed(let message)?:
+            Text(message)
+                .foregroundStyle(.red)
+        case nil:
+            EmptyView()
+        }
     }
 
     private var selectionButtonTitle: String {
