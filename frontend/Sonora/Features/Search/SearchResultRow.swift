@@ -23,11 +23,14 @@ struct SearchResultRow: View {
             .buttonStyle(.plain)
             .accessibilityHint("Воспроизвести")
         } else if isYouTubeResult {
-            YouTubePlaybackButton(result: result, categoryID: categoryID) {
+            // Отдельная страница песни: там «Слушать», плейлист и скачивание.
+            NavigationLink {
+                SongView(result: result, categoryID: categoryID)
+            } label: {
                 rowContent(trailing: youTubeIndicator)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Открыть во встроенном плеере YouTube")
+            .accessibilityHint("Открыть страницу песни")
         } else {
             rowContent(trailing: importControl)
         }

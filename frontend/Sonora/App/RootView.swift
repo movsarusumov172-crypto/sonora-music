@@ -7,6 +7,18 @@ enum AppTab: Hashable {
     case settings
 }
 
+private struct ExpandPlayerKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    /// Развернуть полноэкранный плеер из вложенного экрана — например, со страницы песни.
+    var expandPlayer: () -> Void {
+        get { self[ExpandPlayerKey.self] }
+        set { self[ExpandPlayerKey.self] = newValue }
+    }
+}
+
 /// Нижняя панель с четырьмя разделами, мини-плеер над ней и полноэкранный плеер поверх.
 struct RootView: View {
     static let bannerLifetime: Duration = .seconds(6)
@@ -58,6 +70,7 @@ struct RootView: View {
                 .tag(AppTab.settings)
         }
         .systemMiniPlayer(onExpand: expandPlayer)
+        .environment(\.expandPlayer, expandPlayer)
     }
 
     private var banners: some View {

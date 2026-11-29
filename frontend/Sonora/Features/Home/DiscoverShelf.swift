@@ -55,7 +55,9 @@ struct DiscoverSongTile: View {
     let categoryID: String
 
     var body: some View {
-        YouTubePlaybackButton(result: result, categoryID: categoryID) {
+        NavigationLink {
+            SongView(result: result, categoryID: categoryID)
+        } label: {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 ArtworkView(
                     searchResult: result,
@@ -76,7 +78,7 @@ struct DiscoverSongTile: View {
         }
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel("\(result.title), \(result.artist)")
-        .accessibilityHint("Открыть во встроенном плеере YouTube")
+        .accessibilityHint("Открыть страницу песни")
     }
 }
 

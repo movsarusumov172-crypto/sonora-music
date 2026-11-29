@@ -185,10 +185,13 @@ final class Counter: @unchecked Sendable {
 
 extension XCTestCase {
     /// Ждёт условия на главном акторе, не дольше `timeout`.
+    ///
+    /// Условие — `@escaping`: вызов `async` пересекает точку приостановки, и компилятор
+    /// требует, чтобы замыкание жило дольше вызова.
     @MainActor
     func waitUntil(
         timeout: TimeInterval = 2,
-        _ condition: @MainActor () -> Bool
+        _ condition: @escaping @MainActor () -> Bool
     ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
