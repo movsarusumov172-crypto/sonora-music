@@ -1,0 +1,149 @@
+import Foundation
+import Observation
+
+/// Скачивание песни из YouTube на телефон: сервер импортирует её в медиатеку,
+/// затем файл сохраняется на устройство.
+///
+/// Скачивание идёт само по себе: его можно запустить из меню песни и уйти слушать
+/// другое. Музыку сервис не включает — это решает экран, с которого его запустили.
+@MainActor
+@Observable
+final class PhoneDownloadService {
+    enum Phase: Equatable {
+        case preparing
+        case processing(progress: Int?)
+        case savingToPhone(progress: Double)
+        case saved(trackID: UUID)
+        case failed(message: String)
+
+        var isActive: Bool {
+            switch self {
+            case .preparing, .processing, .savingToPhone: true
+            case .saved, .failed: false
+            }
+        }
+    }
+
+    /// Как часто проверяется ход импорта и сохранения: это локальное состояние,
+    /// сеть здесь не опрашивается.
+    static let checkInterval: Duration = .milliseconds(400)
+
+    private(set) var phases: [String: Phase] = [:]
+
+    @ObservationIgnored private let imports: ImportService
+    @ObservationIgnored private let offline: OfflineStorageManager
+    @ObservationIgnored private let library: LibraryStore
+    @ObservationIgnored private let api: MusicAPI
+    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+
+    init(
+        imports: ImportService,
+        offline: OfflineStorageManager,
+        library: LibraryStore,
+        api: MusicAPI
+    ) {
+        self.imports = imports
+        self.offline = offline
+        self.library = library
+        self.api = api
+    }
+
+    func phase(for result: SearchResult) -> Phase? {
+        if let phase = phases[result.importKey] {
+            return phase
+        }
+        // Песня уже на сервере и на телефоне — скачивать нечего.
+        if result.availableLocally, let trackID = result.trackID, offline.isSaved(trackID) {
+            return .saved(trackID: trackID)
+        }
+        return nil
+    }
+
+    func download(_ result: SearchResult) {
+        let key = result.importKey
+        guard phase(for: result)?.isActive != true else { return }
+        if case .saved? = phase(for: result) { return }
+        phases[key] = .preparing
+        tasks[key] = Task { [weak self] in
+            await self?.run(result, key: key)
+        }
+    }
+
+    // MARK: - Ход скачивания
+
+    private func run(_ result: SearchResult, key: String) async {
+        defer { tasks[key] = nil }
+        do {
+            let trackID = try await serverTrackID(for: result, key: key)
+            let track = try await resolveTrack(trackID)
+            try await saveToPhone(track, key: key)
+            phases[key] = .saved(trackID: track.id)
+        } catch is CancellationError {
+            phases[key] = nil
+        } catch {
+            phases[key] = .failed(
+                message: "Не удалось скачать «\(result.title)»: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    /// Песня в медиатеке сервера: уже есть или после импорта.
+    private func serverTrackID(for result: SearchResult, key: String) async throws -> UUID {
+        if result.availableLocally, let trackID = result.trackID {
+            return trackID
+        }
+        if imports.phase(for: result)?.isActive != true,
+           !Self.isCompleted(imports.phase(for: result))
+        {
+            imports.startImport(result)
+        }
+        while true {
+            switch imports.phase(for: result) {
+            case .completed(let trackID)?:
+                return trackID
+            case .failed(let message)?:
+                throw PhoneDownloadError(message: message)
+            case .processing(let progress)?:
+                phases[key] = .processing(progress: progress)
+            case .requesting?, .queued?, nil:
+                phases[key] = .preparing
+            }
+            try await Task.sleep(for: Self.checkInterval)
+        }
+    }
+
+    private func resolveTrack(_ trackID: UUID) async throws -> Track {
+        if let track = library.track(id: trackID) {
+            return track
+        }
+        return try await api.track(id: trackID)
+    }
+
+    private func saveToPhone(_ track: Track, key: String) async throws {
+        guard !offline.isSaved(track.id) else { return }
+        offline.download(track)
+        while !offline.isSaved(track.id) {
+            switch offline.downloads[track.id] {
+            case .downloading(let progress)?:
+                phases[key] = .savingToPhone(progress: progress)
+            case .failed(let message)?:
+                throw PhoneDownloadError(message: message)
+            case nil:
+                // Сохранение отменили в «На устройстве».
+                throw PhoneDownloadError(message: "Сохранение на телефон отменено.")
+            }
+            try await Task.sleep(for: Self.checkInterval)
+        }
+    }
+
+    private static func isCompleted(_ phase: ImportPhase?) -> Bool {
+        if case .completed? = phase { return true }
+        return false
+    }
+}
+
+struct PhoneDownloadError: LocalizedError {
+    let message: String
+
+    var errorDescription: String? { message }
+}

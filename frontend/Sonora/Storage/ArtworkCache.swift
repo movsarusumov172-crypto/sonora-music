@@ -36,7 +36,8 @@ actor ArtworkCache {
 
     private let directory: URL
     private let session: URLSession
-    private let memory = NSCache<NSString, UIImage>()
+    /// Память читается синхронно из интерфейса (cachedImage), без ожидания актора.
+    nonisolated let memory = MemoryImageCache(costLimit: ArtworkCache.memoryCostLimitBytes)
     private var inFlight: [String: Task<Data?, Never>] = [:]
     private var urlRefresher: (@Sendable (ArtworkKey) async -> URL?)?
     private let logger = Logger(subsystem: "Sonora", category: "ArtworkCache")
@@ -44,7 +45,16 @@ actor ArtworkCache {
     init(directory: URL, session: URLSession = .shared) {
         self.directory = directory
         self.session = session
-        memory.totalCostLimit = Self.memoryCostLimitBytes
+    }
+
+    /// Обложка, уже лежащая в памяти. Нужна, чтобы при повторном показе экрана
+    /// не мигала заглушка, пока асинхронная загрузка достаёт ту же картинку.
+    nonisolated func cachedImage(for key: ArtworkKey, maxPixelSize: CGFloat) -> UIImage? {
+        memory.image(forKey: Self.memoryKey(for: key, maxPixelSize: maxPixelSize))
+    }
+
+    private static func memoryKey(for key: ArtworkKey, maxPixelSize: CGFloat) -> String {
+        "\(key.fileName)@\(Int(maxPixelSize))"
     }
 
     /// Задаёт способ получить свежую ссылку, когда старая истекла (обычно `GET /tracks/{id}`).
@@ -56,8 +66,8 @@ actor ArtworkCache {
     ///
     /// - Parameter url: адрес из ответа сервера; если его нет, используется только кеш.
     func image(for key: ArtworkKey, url: URL?, maxPixelSize: CGFloat) async -> UIImage? {
-        let memoryKey = "\(key.fileName)@\(Int(maxPixelSize))" as NSString
-        if let cached = memory.object(forKey: memoryKey) {
+        let memoryKey = Self.memoryKey(for: key, maxPixelSize: maxPixelSize)
+        if let cached = memory.image(forKey: memoryKey) {
             return cached
         }
         guard let data = await imageData(for: key, url: url) else { return nil }
@@ -66,7 +76,7 @@ actor ArtworkCache {
             logger.error("Не удалось декодировать обложку \(name)")
             return nil
         }
-        memory.setObject(image, forKey: memoryKey, cost: Self.memoryCost(of: image))
+        memory.store(image, forKey: memoryKey, cost: Self.memoryCost(of: image))
         return image
     }
 
@@ -75,7 +85,7 @@ actor ArtworkCache {
     }
 
     func removeAll() throws {
-        memory.removeAllObjects()
+        memory.removeAll()
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: directory.path) else { return }
         try fileManager.removeItem(at: directory)
@@ -232,4 +242,26 @@ actor ArtworkCache {
 private enum ArtworkFetchError: Error {
     case linkExpired
     case badStatus(Int)
+}
+
+/// Изображения в памяти. `NSCache` потокобезопасен, поэтому кеш можно читать
+/// из любого потока без актора.
+final class MemoryImageCache: @unchecked Sendable {
+    private let storage = NSCache<NSString, UIImage>()
+
+    init(costLimit: Int) {
+        storage.totalCostLimit = costLimit
+    }
+
+    func image(forKey key: String) -> UIImage? {
+        storage.object(forKey: key as NSString)
+    }
+
+    func store(_ image: UIImage, forKey key: String, cost: Int) {
+        storage.setObject(image, forKey: key as NSString, cost: cost)
+    }
+
+    func removeAll() {
+        storage.removeAllObjects()
+    }
 }

@@ -58,10 +58,7 @@ struct DiscoverSongTile: View {
     @State private var isPlayerPresented = false
 
     var body: some View {
-        Button {
-            profile.recordYouTubePlay(result, categoryID: categoryID)
-            isPlayerPresented = true
-        } label: {
+        Button(action: openPlayer) {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 ArtworkView(
                     searchResult: result,
@@ -69,6 +66,10 @@ struct DiscoverSongTile: View {
                     cornerRadius: CornerRadius.medium
                 )
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    YouTubeDownloadBadge(result: result)
+                        .padding(Spacing.xxSmall)
+                }
                 Text(result.title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
@@ -83,9 +84,17 @@ struct DiscoverSongTile: View {
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel("\(result.title), \(result.artist)")
         .accessibilityHint("Слушать во встроенном плеере YouTube")
-        .sheet(isPresented: $isPlayerPresented) {
+        .contextMenu {
+            YouTubeResultMenuItems(result: result, onListen: openPlayer)
+        }
+        .fullScreenCover(isPresented: $isPlayerPresented) {
             YouTubePlayerSheet(result: result)
         }
+    }
+
+    private func openPlayer() {
+        profile.recordYouTubePlay(result, categoryID: categoryID)
+        isPlayerPresented = true
     }
 }
 

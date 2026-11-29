@@ -34,7 +34,13 @@ struct SearchResultRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Слушать во встроенном плеере YouTube")
-            .sheet(isPresented: $isYouTubePlayerPresented) {
+            .contextMenu {
+                YouTubeResultMenuItems(result: result) {
+                    profile.recordYouTubePlay(result, categoryID: categoryID)
+                    isYouTubePlayerPresented = true
+                }
+            }
+            .fullScreenCover(isPresented: $isYouTubePlayerPresented) {
                 YouTubePlayerSheet(result: result)
             }
         } else {

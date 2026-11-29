@@ -55,7 +55,7 @@ struct SongsListView: View {
                     TrackRow(track: track)
                 }
                 .buttonStyle(.plain)
-                .trackActions(track)
+                .trackActions(track, showsSwipeActions: true)
             }
         }
         .listStyle(.plain)

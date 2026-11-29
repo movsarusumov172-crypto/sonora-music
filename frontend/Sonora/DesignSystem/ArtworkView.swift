@@ -31,7 +31,7 @@ struct ArtworkView: View {
             .aspectRatio(1, contentMode: .fit)
             .background(.quaternary)
             .overlay {
-                if let image {
+                if let image = image ?? memoryCachedImage {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -47,6 +47,12 @@ struct ArtworkView: View {
             .task(id: loadID) {
                 await loadImage()
             }
+    }
+
+    /// Обложка из памяти — сразу, в том же кадре, без мигания заглушки.
+    private var memoryCachedImage: UIImage? {
+        guard let cache, let key else { return nil }
+        return cache.cachedImage(for: key, maxPixelSize: pointSize * displayScale)
     }
 
     private var loadID: String {

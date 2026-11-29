@@ -2,6 +2,9 @@ import Foundation
 import Observation
 
 /// Подборки YouTube для главной и поиска: список категорий и их песни.
+///
+/// С сервера подборки обновляются только при запуске приложения и по свайпу вниз.
+/// Последние загруженные лежат на устройстве и показываются сразу после перезапуска.
 @MainActor
 @Observable
 final class DiscoverStore {
@@ -15,9 +18,11 @@ final class DiscoverStore {
     private(set) var errorMessage: String?
 
     @ObservationIgnored private let api: MusicAPI
+    @ObservationIgnored private let snapshotURL: URL?
 
-    init(api: MusicAPI) {
+    init(api: MusicAPI, snapshotURL: URL? = nil) {
         self.api = api
+        self.snapshotURL = snapshotURL
     }
 
     /// Подборки с песнями, самые интересные пользователю первыми.
@@ -32,16 +37,62 @@ final class DiscoverStore {
         do {
             let loadedCategories = try await api.discoverCategories().items
             let results = await loadItems(for: loadedCategories)
+            // Подборка, которая сейчас не загрузилась, остаётся в прежнем виде.
+            let loadedIDs = Set(loadedCategories.map(\.id))
+            var mergedItems = items.filter { loadedIDs.contains($0.key) }
+            mergedItems.merge(results.loaded) { _, fresh in fresh }
             categories = loadedCategories
-            items = results.loaded
+            items = mergedItems
             errorMessage = Self.summary(
                 failures: results.failures,
                 total: loadedCategories.count
             )
+            saveSnapshot()
         } catch is CancellationError {
             return
         } catch {
             errorMessage = "Не удалось загрузить рекомендации: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Снимок на устройстве
+
+    /// Показывает подборки из прошлого запуска, пока идёт запрос к серверу.
+    func loadCachedSnapshot() {
+        guard let snapshotURL, categories.isEmpty else { return }
+        guard FileManager.default.fileExists(atPath: snapshotURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: snapshotURL)
+            let snapshot = try JSONCoding.makeDecoder().decode(DiscoverSnapshot.self, from: data)
+            categories = snapshot.categories
+            items = snapshot.items
+        } catch {
+            // Повреждённый снимок не нужен: при загрузке с сервера он перезапишется.
+            errorMessage = "Сохранённые рекомендации повреждены и будут загружены заново."
+            removeCachedSnapshot()
+        }
+    }
+
+    func removeCachedSnapshot() {
+        guard let snapshotURL, FileManager.default.fileExists(atPath: snapshotURL.path) else {
+            return
+        }
+        do {
+            try FileManager.default.removeItem(at: snapshotURL)
+        } catch {
+            errorMessage = "Не удалось удалить кеш рекомендаций: \(error.localizedDescription)"
+        }
+    }
+
+    private func saveSnapshot() {
+        guard let snapshotURL else { return }
+        do {
+            let snapshot = DiscoverSnapshot(categories: categories, items: items)
+            let data = try JSONCoding.makeEncoder().encode(snapshot)
+            try data.write(to: snapshotURL, options: .atomic)
+        } catch {
+            errorMessage = "Не удалось сохранить рекомендации на устройстве: "
+                + error.localizedDescription
         }
     }
 
@@ -89,4 +140,10 @@ final class DiscoverStore {
         }
         return "Часть рекомендаций не загрузилась: \(firstFailure)"
     }
+}
+
+/// Подборки на диске: категории и их песни.
+struct DiscoverSnapshot: Codable, Sendable {
+    let categories: [DiscoverCategory]
+    let items: [String: [SearchResult]]
 }

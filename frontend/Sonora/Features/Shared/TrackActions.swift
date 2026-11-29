@@ -87,6 +87,8 @@ struct TrackMenuItems: View {
 private struct TrackActionsModifier: ViewModifier {
     let track: Track
     let onRemoveFromPlaylist: (() -> Void)?
+    /// Свайп влево по строке списка: «Удалить» у края и рядом «В плейлист».
+    let showsSwipeActions: Bool
 
     @State private var isAddingToPlaylist = false
     @State private var isConfirmingDelete = false
@@ -100,6 +102,24 @@ private struct TrackActionsModifier: ViewModifier {
                     onDelete: { isConfirmingDelete = true },
                     onRemoveFromPlaylist: onRemoveFromPlaylist
                 )
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if showsSwipeActions {
+                    // Первая кнопка — у самого края. Роль .destructive не ставим: с ней
+                    // строка уезжает сразу, ещё до подтверждения удаления.
+                    Button {
+                        isConfirmingDelete = true
+                    } label: {
+                        Label("Удалить", systemImage: "trash")
+                    }
+                    .tint(.red)
+                    Button {
+                        isAddingToPlaylist = true
+                    } label: {
+                        Label("В плейлист", systemImage: "text.badge.plus")
+                    }
+                    .tint(.indigo)
+                }
             }
             .sheet(isPresented: $isAddingToPlaylist) {
                 AddToPlaylistSheet(track: track)
@@ -141,8 +161,20 @@ private struct TrackDeletionModifier: ViewModifier {
 }
 
 extension View {
-    func trackActions(_ track: Track, onRemoveFromPlaylist: (() -> Void)? = nil) -> some View {
-        modifier(TrackActionsModifier(track: track, onRemoveFromPlaylist: onRemoveFromPlaylist))
+    /// - Parameter showsSwipeActions: свайп «Удалить» и «В плейлист» в строках списка.
+    ///   Не включать там, где у списка свой свайп (плейлист, «На устройстве»).
+    func trackActions(
+        _ track: Track,
+        onRemoveFromPlaylist: (() -> Void)? = nil,
+        showsSwipeActions: Bool = false
+    ) -> some View {
+        modifier(
+            TrackActionsModifier(
+                track: track,
+                onRemoveFromPlaylist: onRemoveFromPlaylist,
+                showsSwipeActions: showsSwipeActions
+            )
+        )
     }
 
     func trackDeletionConfirmation(_ track: Track, isPresented: Binding<Bool>) -> some View {

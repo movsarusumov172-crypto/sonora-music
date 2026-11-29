@@ -20,6 +20,7 @@ final class AppDependencies {
     let search: SearchViewModel
     let settingsModel: SettingsViewModel
     let discover: DiscoverStore
+    let phoneDownloads: PhoneDownloadService
     let listeningProfile: ListeningProfileStore
     /// Поиск песни на YouTube с главной — по кнопке-лупе.
     let quickSearch: YouTubeQuickSearchModel
@@ -34,6 +35,7 @@ final class AppDependencies {
         let artworkDirectory: URL
         let offlineDirectory: URL
         let listeningProfile: URL
+        let discoverSnapshot: URL
     }
 
     private init(api: MusicAPI, settings: SettingsStore, storeInMemory: Bool) {
@@ -58,13 +60,18 @@ final class AppDependencies {
         self.offline = offline
         modelContainer = container.container
         storageWarning = container.warning
-        library = LibraryStore(api: api, snapshotURL: locations.librarySnapshot)
-        imports = ImportService(api: api)
+        let library = LibraryStore(api: api, snapshotURL: locations.librarySnapshot)
+        let imports = ImportService(api: api)
+        self.library = library
+        self.imports = imports
         history = ListeningHistoryStore(api: api)
         network = NetworkMonitor()
         home = HomeViewModel(api: api)
         search = SearchViewModel(api: api, historyStore: SearchHistoryStore())
-        discover = DiscoverStore(api: api)
+        discover = DiscoverStore(
+            api: api,
+            snapshotURL: storeInMemory ? nil : locations.discoverSnapshot
+        )
         quickSearch = YouTubeQuickSearchModel(api: api)
         // В режиме разработки профиль не сохраняется, чтобы не смешиваться с настоящим.
         listeningProfile = ListeningProfileStore(
@@ -74,6 +81,12 @@ final class AppDependencies {
             api: api,
             artworkCache: artworkCache,
             metadataFileURL: locations.librarySnapshot
+        )
+        phoneDownloads = PhoneDownloadService(
+            imports: imports,
+            offline: offline,
+            library: library,
+            api: api
         )
         playback = AudioPlaybackManager(
             dependencies: PlaybackDependencies(
@@ -122,6 +135,7 @@ final class AppDependencies {
     func start() async {
         network.start()
         library.loadCachedSnapshot()
+        discover.loadCachedSnapshot()
         if settings.restorePlaybackOnLaunch {
             playback.restoreLocalSession()
         }
@@ -154,6 +168,7 @@ final class AppDependencies {
     func clearCaches() async throws {
         try await artworkCache.removeAll()
         library.removeCachedSnapshot()
+        discover.removeCachedSnapshot()
         URLCache.shared.removeAllCachedResponses()
     }
 
@@ -200,7 +215,8 @@ final class AppDependencies {
             artworkDirectory: caches.appendingPathComponent("Artwork", isDirectory: true),
             // Офлайн-треки — в Application Support: система не удаляет их при нехватке места.
             offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true),
-            listeningProfile: support.appendingPathComponent("listening-profile.json")
+            listeningProfile: support.appendingPathComponent("listening-profile.json"),
+            discoverSnapshot: caches.appendingPathComponent("discover-snapshot.json")
         )
     }
 

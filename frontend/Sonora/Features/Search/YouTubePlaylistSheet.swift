@@ -10,6 +10,7 @@ struct YouTubePlaylistSheet: View {
     @State private var selectedItemIDs: Set<String> = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var isPlayerPresented = false
 
     private var selectedItems: [SearchResult] {
         guard let playlist else { return [] }
@@ -92,12 +93,15 @@ struct YouTubePlaylistSheet: View {
             }
 
             Section {
-                NavigationLink {
-                    YouTubePlayerSheet(results: selectedItems)
+                Button {
+                    isPlayerPresented = true
                 } label: {
                     Label("Слушать выбранное на YouTube", systemImage: "play.fill")
                 }
                 .disabled(selectedItems.isEmpty)
+                .fullScreenCover(isPresented: $isPlayerPresented) {
+                    YouTubePlayerSheet(results: selectedItems)
+                }
             } footer: {
                 Text(
                     "Выбранные видео откроются во встроенном плеере YouTube."
