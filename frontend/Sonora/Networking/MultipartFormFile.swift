@@ -80,7 +80,7 @@ enum AudioMimeType {
     /// Расширение для сохранённого файла: AVPlayer определяет формат локального файла по нему.
     static func fileExtension(forMimeType mimeType: String?) -> String? {
         guard let mimeType else { return nil }
-        switch mimeType.lowercased() {
+        return switch mimeType.lowercased() {
         case "audio/mpeg", "audio/mp3": "mp3"
         case "audio/mp4", "audio/m4a", "audio/x-m4a": "m4a"
         case "audio/aac", "audio/aacp": "aac"
