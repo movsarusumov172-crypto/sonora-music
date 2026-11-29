@@ -137,6 +137,18 @@ def test_signed_stream_access(client, tmp_path):
     assert no_auth.get(expired).status_code == 403
 
 
+def test_broken_body_is_reported_as_invalid_input(client):
+    """Некорректное тело запроса — 422, а не 500."""
+    response = client.post(
+        "/api/v1/imports",
+        content=b"{not json",
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_input"
+
+
 def test_queue_contract_and_validation(client, tmp_path):
     track_id = add_track(tmp_path)
     payload = {

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from redis import Redis
@@ -95,7 +96,9 @@ async def validation_error(request: Request, error: RequestValidationError):
         content={
             "code": "invalid_input",
             "message": "Некорректные данные",
-            "details": {"errors": json.loads(error.json())},
+            # В Pydantic v2 метода `json()` нет, а в ошибках лежат несериализуемые
+            # значения — приводим их к JSON через кодировщик FastAPI.
+            "details": {"errors": jsonable_encoder(error.errors())},
         },
     )
 
