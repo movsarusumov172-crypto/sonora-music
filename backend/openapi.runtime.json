@@ -1176,6 +1176,7 @@
     "/api/v1/search": {
       "get": {
         "summary": "Search",
+        "description": "Поиск по медиатеке и внешним каталогам.\n\nВнешние источники идут блоками: сначала медиатека, потом полный видеокаталог YouTube,\nпотом дополнительный каталог MusicBrainz. YouTube остаётся основным внешним\nисточником, MusicBrainz только дополняет выдачу и ничего не фильтрует.",
         "operationId": "search_api_v1_search_get",
         "parameters": [
           {
@@ -1197,6 +1198,92 @@
               "type": "string",
               "default": "all",
               "title": "Source"
+            }
+          },
+          {
+            "name": "search_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Search Mode"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discover/categories": {
+      "get": {
+        "summary": "Discover Categories",
+        "operationId": "discover_categories_api_v1_discover_categories_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discover/categories/{category_id}/items": {
+      "get": {
+        "summary": "Discover Category Items",
+        "operationId": "discover_category_items_api_v1_discover_categories__category_id__items_get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Category Id"
             }
           },
           {
