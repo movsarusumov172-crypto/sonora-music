@@ -149,10 +149,12 @@ def test_miyagi_category_filters_unrelated_results(monkeypatch):
                  "snippet": {"title": "Miyagi - Song", "channelTitle": "Hajime"}},
                 {"id": {"videoId": "lmnopqrstuv"},
                  "snippet": {"title": "Unrelated song", "channelTitle": "Other"}},
+                {"id": {"videoId": "12345678901"},
+                 "snippet": {"title": "Miyagi - snippet", "channelTitle": "Hajime"}},
             ]})
         return httpx.Response(200, json={"items": [
             {"id": video_id, "contentDetails": {"duration": "PT3M"}}
-            for video_id in ("abcdefghijk", "lmnopqrstuv")
+            for video_id in ("abcdefghijk", "lmnopqrstuv", "12345678901")
         ]})
 
     transport = httpx.MockTransport(respond)

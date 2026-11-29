@@ -170,6 +170,8 @@ def fetch_category_items(category: Category) -> list[dict]:
             video for video in videos
             if any(name in video["snippet"].get("title", "").casefold()
                    for name in ("miyagi", "мияги"))
+            and not any(word in video["snippet"].get("title", "").casefold()
+                        for word in ("snippet", "тизер", "teaser"))
         ]
     items = select_songs(videos, durations)
     return items
