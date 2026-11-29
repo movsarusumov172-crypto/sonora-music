@@ -9,6 +9,7 @@ struct SearchResultRow: View {
     @Environment(ImportService.self) private var imports
     @Environment(LibraryStore.self) private var library
     @Environment(SearchViewModel.self) private var search
+    @Environment(AudioPlaybackManager.self) private var playback
     @State private var isOpening = false
     @State private var playError: String?
 
