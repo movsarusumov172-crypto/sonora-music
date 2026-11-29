@@ -1,3 +1,4 @@
+import html
 from abc import ABC, abstractmethod
 
 import httpx
@@ -43,25 +44,30 @@ class YouTubeProvider(SearchProvider):
                     params["pageToken"] = token
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
             raise HTTPException(503, "Не удалось получить результаты YouTube") from error
-        items = []
-        for video in videos[offset : offset + limit]:
-            snippet = video["snippet"]
-            video_id = video["id"]["videoId"]
-            thumbnails = snippet.get("thumbnails", {})
-            image = thumbnails.get("high") or thumbnails.get("default") or {}
-            items.append(
-                {
-                    "id": f"youtube:{video_id}",
-                    "title": snippet["title"],
-                    "artist": snippet["channelTitle"],
-                    "duration_seconds": None,
-                    "artwork_url": image.get("url"),
-                    "source": "youtube",
-                    "source_id": video_id,
-                    "source_url": f"https://www.youtube.com/watch?v={video_id}",
-                    "track_id": None,
-                    "available_locally": False,
-                    "can_import": True,
-                }
-            )
+        items = [
+            youtube_item(video["id"]["videoId"], video["snippet"], None)
+            for video in videos[offset : offset + limit]
+        ]
         return items, total
+
+
+def youtube_item(video_id: str, snippet: dict, duration_seconds: float | None) -> dict:
+    """Видео YouTube в форме SearchResult.
+
+    YouTube отдаёт названия с HTML-сущностями (`&#39;`, `&amp;`) — раскодируем их.
+    """
+    thumbnails = snippet.get("thumbnails", {})
+    image = thumbnails.get("high") or thumbnails.get("default") or {}
+    return {
+        "id": f"youtube:{video_id}",
+        "title": html.unescape(snippet["title"]),
+        "artist": html.unescape(snippet["channelTitle"]),
+        "duration_seconds": duration_seconds,
+        "artwork_url": image.get("url"),
+        "source": "youtube",
+        "source_id": video_id,
+        "source_url": f"https://www.youtube.com/watch?v={video_id}",
+        "track_id": None,
+        "available_locally": False,
+        "can_import": True,
+    }

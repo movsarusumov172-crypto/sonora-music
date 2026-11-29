@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import discover
 from app.config import settings
 from app.database import get_db
 from app.direct_import import ImportErrorDetail, validate_url
@@ -566,6 +567,23 @@ def search(
     else:
         _, external_total = YouTubeProvider().search(q, 1, 0)
     return page(items, local_total + external_total, limit, offset)
+
+
+@app.get(PREFIX + "/discover/categories")
+def discover_categories():
+    items = [discover.category_out(category) for category in discover.CATEGORIES]
+    return page(items, len(items), len(items), 0)
+
+
+@app.get(PREFIX + "/discover/categories/{category_id}/items")
+def discover_category_items(
+    category_id: str,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    category = discover.get_category(category_id)
+    items = discover.category_items(category)
+    return page(items[offset : offset + limit], len(items), limit, offset)
 
 
 @app.post(PREFIX + "/imports", status_code=202)

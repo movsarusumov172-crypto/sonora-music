@@ -20,6 +20,8 @@ All paths relative to `/api/v1`.
 |---|---|---|---|
 | GET | /health | — | 200 Health |
 | GET | /search | q, source, limit, offset | 200 SearchResultPage |
+| GET | /discover/categories | — | 200 DiscoverCategoryPage |
+| GET | /discover/categories/{category_id}/items | limit, offset | 200 SearchResultPage |
 | GET | /tracks | limit, offset | 200 TrackPage |
 | GET | /tracks/{id} | — | 200 Track |
 | DELETE | /tracks/{id} | — | 204 |
@@ -56,6 +58,12 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 4. Poll GET /imports/{id} approximately every 1–2 seconds while visible; back off on temporary errors. Status is queued, processing, completed, failed. Progress may be null if unknown. Completed jobs have non-null track_id and progress=100; failed jobs include a useful error message.
 5. Import deduplication: repeating a provider/source ID returns the existing active or completed job if the referenced file still exists. Uploads deduplicate by content hash. Never create duplicate audio storage for a repeated successful import.
 6. On completion, GET /tracks/{track_id}, then request a fresh signed stream link. Refresh library. No fake success states.
+
+## Home recommendations (discover)
+
+- YouTube Data API does not expose a personal home feed, so recommendations are a fixed set of YouTube music categories: `GET /discover/categories` returns `{id, title, language: ru|foreign, mood: hits|sad|love}`.
+- `GET /discover/categories/{id}/items` returns a SearchResultPage of YouTube videos for the category: YouTube search in the Music category with a category-specific query, region and relevance language, videos longer than 12 minutes excluded. Results are cached on the server for 6 hours to stay within the API quota. Unknown category: 404; missing YouTube key or YouTube failure: 503.
+- Items are metadata only (`source = "youtube"`). The iOS client plays them in the official YouTube embedded player and orders categories by the user's listening history stored on the device.
 
 ## Audio delivery: mandatory AVPlayer compatibility
 
