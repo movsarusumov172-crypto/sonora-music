@@ -141,7 +141,7 @@
             }
           }
         },
-        "description": "Search the library and YouTube; available import sources are indicated by can_import.",
+        "description": "Search the library and external catalogs. YouTube is the primary external source (full video catalog, wide search without videoCategoryId); MusicBrainz is an additional catalog appended after YouTube and never filters YouTube results. search_mode resolves the intent of the query: all, tracks, remix, slowed, sped_up, phonk, videos. Results state their source explicitly.",
         "parameters": [
           {
             "name": "q",
@@ -161,7 +161,8 @@
               "enum": [
                 "all",
                 "library",
-                "youtube"
+                "youtube",
+                "musicbrainz"
               ]
             }
           },
@@ -184,6 +185,24 @@
               "type": "integer",
               "minimum": 0,
               "default": 0
+            }
+          },
+          {
+            "name": "search_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "tracks",
+                "remix",
+                "slowed",
+                "sped_up",
+                "phonk",
+                "videos"
+              ],
+              "default": "all"
             }
           }
         ]
@@ -3232,6 +3251,59 @@
           },
           "can_import": {
             "type": "boolean"
+          },
+          "source_label": {
+            "type": "string"
+          },
+          "search_category": {
+            "type": "string",
+            "enum": [
+              "library",
+              "wide",
+              "music",
+              "catalog"
+            ]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

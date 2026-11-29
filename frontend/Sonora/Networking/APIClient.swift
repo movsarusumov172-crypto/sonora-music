@@ -43,12 +43,17 @@ final class APIClient: MusicAPI {
     }
 
     func search(
-        query: String, source: SearchSource, limit: Int, offset: Int
+        query: String,
+        source: SearchSource,
+        searchMode: SearchMode,
+        limit: Int,
+        offset: Int
     ) async throws -> Page<SearchResult> {
         var endpoint = APIEndpoint.page(APIPath.search, limit: limit, offset: offset)
         endpoint.queryItems += [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "source", value: source.rawValue),
+            URLQueryItem(name: "search_mode", value: searchMode.rawValue),
         ]
         return try await fetch(endpoint)
     }

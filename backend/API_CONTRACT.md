@@ -19,7 +19,7 @@ All paths relative to `/api/v1`.
 | Method | Path | Request | Success |
 |---|---|---|---|
 | GET | /health | — | 200 Health |
-| GET | /search | q, source, limit, offset | 200 SearchResultPage |
+| GET | /search | q, source, search_mode, limit, offset | 200 SearchResultPage |
 | GET | /discover/categories | — | 200 DiscoverCategoryPage |
 | GET | /discover/categories/{category_id}/items | limit, offset | 200 SearchResultPage |
 | GET | /tracks | limit, offset | 200 TrackPage |
@@ -53,6 +53,22 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 ## Search and import lifecycle
 
 1. Search via GET /search?q=...&source=all. For an existing library item, `available_locally=true` means **on the VPS**, not downloaded to iPhone. `track_id` is the UUID of that server track.
+
+### Sources and catalogs
+
+- `source` selects where results come from: `all` (library, then YouTube, then MusicBrainz), `library`, `youtube` (external only), `musicbrainz` (catalog only). Unknown value: 422.
+- **YouTube is the primary external source** and stays the full video catalog: the main search category runs without `videoCategoryId`, so music videos living in other categories, records from small channels, unofficial versions, phonk, Brazilian funk, slowed/reverb/sped up/nightcore, remixes, mashups, covers and unique videos are all found. The Music category (`videoCategoryId=10`) is a second category used only when the wide one returns too few results — every `search.list` call costs 100 units of the daily key quota.
+- **MusicBrainz is an additional catalog only.** It never filters, narrows or replaces YouTube results: its entries come as a separate block after the YouTube block, each labelled `source = "musicbrainz"`. A missing or failing MusicBrainz never breaks the search — the catalog just stays silent.
+- Every result states its origin explicitly: `source` (`library` / `youtube` / `musicbrainz`), `source_label` (human readable) and `search_category` (`library` / `wide` / `music` / `catalog`). Original YouTube metadata is preserved as is: `channel`, `published_at`, `artwork_url`, `duration_seconds`.
+- **No copyright inference.** The server does not decide whether a recording is official, licensed or free based on channel size, popularity or the unofficial nature of a release. No result carries such a flag, and clients must not derive one.
+
+### Search intent
+
+- `search_mode` sets the search intent: `all`, `tracks`, `remix`, `slowed`, `sped_up`, `phonk`, `videos`. Unknown value: 422.
+- The server resolves the intent from the query itself (Search Intent Resolver): words like `remix`, `rmx`, `mashup`, `cover`, `slowed`, `reverb`, `sped up`, `nightcore`, `phonk`, `brazilian funk`, `клип`, `трек` select the matching mode and add the matching search terms. Explicit mode words win over the default `all`; a mode chosen in the client wins over the words in the query.
+- `all` keeps the query as is. The other modes add terms (`audio`, `remix`, `slowed reverb`, `sped up`, `phonk`, `official video`) and the resolver never drops a term the user already typed.
+- The request language follows the query: Cyrillic → `relevanceLanguage=ru`, otherwise `en`.
+
 2. If available, play using the stream-link endpoint. Otherwise, if `can_import=true`, POST /imports with `{"source":"provider_name","source_id":"provider_specific_id"}`. The backend resolves a supported provider and checks permission. YouTube search uses the Data API; import queues the selected video ID for audio processing. Display an honest unavailable state when `can_import=false`. Do not bypass provider restrictions or DRM.
 3. For personal audio files, POST /uploads (multipart/form-data, field `file`, optional `title` and `artist`). Both import endpoints return HTTP 202 and an ImportJob.
 4. Poll GET /imports/{id} approximately every 1–2 seconds while visible; back off on temporary errors. Status is queued, processing, completed, failed. Progress may be null if unknown. Completed jobs have non-null track_id and progress=100; failed jobs include a useful error message.
@@ -63,7 +79,7 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 
 - YouTube Data API does not expose a personal home feed, so recommendations are a fixed set of YouTube music categories: `GET /discover/categories` returns `{id, title, language: ru|foreign, mood: hits|sad|love}`.
 - `GET /discover/categories/{id}/items` returns a SearchResultPage of YouTube videos for the category: YouTube search in the Music category with a category-specific query, region and relevance language, videos longer than 12 minutes excluded. Results are cached on the server for 6 hours to stay within the API quota. Unknown category: 404; missing YouTube key or YouTube failure: 503.
-- Items are metadata only (`source = "youtube"`). The iOS client plays them in the official YouTube embedded player and orders categories by the user's listening history stored on the device.
+- Items are metadata only (`source = "youtube"`). The iOS client opens them on a song page: it can queue the video for import on the VPS and then play the imported track in the app's own player with background audio, or fall back to the official YouTube embedded player. It orders categories by the user's listening history stored on the device.
 
 ## Audio delivery: mandatory AVPlayer compatibility
 

@@ -7,7 +7,11 @@ import Foundation
 protocol MusicAPI: Sendable {
     func checkHealth() async throws -> HealthStatus
     func search(
-        query: String, source: SearchSource, limit: Int, offset: Int
+        query: String,
+        source: SearchSource,
+        searchMode: SearchMode,
+        limit: Int,
+        offset: Int
     ) async throws -> Page<SearchResult>
 
     func tracks(limit: Int, offset: Int) async throws -> Page<Track>

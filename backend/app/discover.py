@@ -10,7 +10,6 @@
 Каждый поиск стоит 100 единиц суточной квоты ключа, поэтому результаты кешируются.
 """
 
-import re
 import threading
 import time
 from dataclasses import dataclass
@@ -19,7 +18,8 @@ import httpx
 from fastapi import HTTPException
 
 from app.config import settings
-from app.providers import youtube_item
+from app.providers import parse_iso_duration, youtube_item
+from app.search_intent import CATEGORY_MUSIC
 
 YOUTUBE_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
@@ -168,7 +168,7 @@ def select_songs(videos: list[dict], durations: dict[str, float]) -> list[dict]:
         duration = durations.get(video_id)
         if duration is None or duration > MAX_SONG_DURATION_SECONDS:
             continue
-        items.append(youtube_item(video_id, video["snippet"], duration))
+        items.append(youtube_item(video_id, video["snippet"], duration, category=CATEGORY_MUSIC))
     return items
 
 
@@ -191,15 +191,3 @@ def fetch_durations(client: httpx.Client, video_ids: list[str]) -> dict[str, flo
         if seconds is not None:
             durations[video["id"]] = seconds
     return durations
-
-
-_DURATION_PATTERN = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
-
-
-def parse_iso_duration(value: str) -> float | None:
-    """`PT1H2M3S` → 3723. Прямые эфиры (`P0D`) и непонятные значения — None."""
-    match = _DURATION_PATTERN.match(value)
-    if not match or not any(match.groups()):
-        return None
-    hours, minutes, seconds = (int(part) if part else 0 for part in match.groups())
-    return float(hours * 3600 + minutes * 60 + seconds)

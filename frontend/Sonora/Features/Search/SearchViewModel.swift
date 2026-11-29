@@ -32,6 +32,14 @@ final class SearchViewModel {
         }
     }
 
+    /// Режим поиска: сервер добавляет к запросу термины выбранного намерения.
+    var searchMode: SearchMode = .all {
+        didSet {
+            guard searchMode != oldValue else { return }
+            scheduleSearch()
+        }
+    }
+
     private(set) var state: State = .idle
     private(set) var history: [String]
 
@@ -116,7 +124,11 @@ final class SearchViewModel {
         state = .loading
         do {
             let page = try await api.search(
-                query: text, source: source, limit: Self.resultsLimit, offset: 0
+                query: text,
+                source: source,
+                searchMode: searchMode,
+                limit: Self.resultsLimit,
+                offset: 0
             )
             guard !Task.isCancelled else { return }
             let library = page.items.filter(\.availableLocally)

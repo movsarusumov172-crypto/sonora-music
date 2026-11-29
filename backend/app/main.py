@@ -17,7 +17,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import discover
+from app import discover, musicbrainz, search_intent
 from app.config import settings
 from app.database import get_db
 from app.direct_import import ImportErrorDetail, validate_url
@@ -531,19 +531,35 @@ def reorder_playlist(playlist_id: str, payload: PlaylistOrder, db: Session = DB)
 def search(
     q: str = Query(min_length=1, max_length=200),
     source: str = "all",
+    search_mode: str = "all",
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = DB,
 ):
-    if source not in ("all", "library", "youtube"):
+    """Поиск по медиатеке и внешним каталогам.
+
+    Внешние источники идут блоками: сначала медиатека, потом полный видеокаталог YouTube,
+    потом дополнительный каталог MusicBrainz. YouTube остаётся основным внешним
+    источником, MusicBrainz только дополняет выдачу и ничего не фильтрует.
+    """
+    if source not in ("all", "library", "youtube", "musicbrainz"):
         raise HTTPException(422, "Неизвестный источник поиска")
-    query = select(Track).where(Track.title.icontains(q) | Track.artist.icontains(q))
-    local_total = (
-        db.scalar(select(func.count()).select_from(query.subquery())) if source != "youtube" else 0
-    )
+    if search_mode not in search_intent.SEARCH_MODES:
+        raise HTTPException(422, "Неизвестный режим поиска")
+
+    want_library = source in ("all", "library")
+    want_youtube = source in ("all", "youtube")
+    want_catalog = source in ("all", "musicbrainz")
+
+    local_total = 0
     rows = []
-    if source != "youtube" and offset < local_total:
-        rows = db.scalars(query.order_by(Track.created_at.desc()).offset(offset).limit(limit)).all()
+    if want_library:
+        query = select(Track).where(Track.title.icontains(q) | Track.artist.icontains(q))
+        local_total = db.scalar(select(func.count()).select_from(query.subquery()))
+        if offset < local_total:
+            rows = db.scalars(
+                query.order_by(Track.created_at.desc()).offset(offset).limit(limit)
+            ).all()
     items = [
         {
             "id": f"library:{row.id}",
@@ -552,24 +568,47 @@ def search(
             "duration_seconds": row.duration_seconds,
             "artwork_url": track_out(row)["artwork_url"],
             "source": "library",
+            "source_label": "Медиатека",
             "source_id": row.id,
             "source_url": None,
             "track_id": row.id,
             "available_locally": True,
             "can_import": False,
+            "search_category": "library",
+            "channel": None,
+            "published_at": None,
+            "album": None,
+            "release_year": None,
         }
         for row in rows
     ]
     if source == "library":
         return page(items, local_total, limit, offset)
+
+    youtube_total = 0
+    catalog_total = 0
     external_offset = max(0, offset - local_total)
     external_limit = limit - len(items)
-    if external_limit:
-        external, external_total = YouTubeProvider().search(q, external_limit, external_offset)
-        items.extend(external)
-    else:
-        _, external_total = YouTubeProvider().search(q, 1, 0)
-    return page(items, local_total + external_total, limit, offset)
+    if want_youtube:
+        if external_limit > 0:
+            external, youtube_total = YouTubeProvider().search(
+                q, external_limit, external_offset, mode=search_mode
+            )
+            items.extend(external)
+        else:
+            # Страницу целиком заняла медиатека: нужен только общий счётчик.
+            _, youtube_total = YouTubeProvider().search(q, 1, 0, mode=search_mode)
+
+    if want_catalog:
+        catalog_offset = max(0, offset - local_total - youtube_total)
+        remaining = limit - len(items)
+        # Каталог запрашиваем, только когда до него дошла очередь: он не спешит.
+        if remaining > 0 and (source == "musicbrainz" or catalog_offset > 0):
+            catalog_items, catalog_total = musicbrainz.search_recordings(
+                q, remaining, catalog_offset
+            )
+            items.extend(catalog_items)
+    return page(items, local_total + youtube_total + catalog_total, limit, offset)
 
 
 @app.get(PREFIX + "/discover/categories")

@@ -49,6 +49,69 @@ final class ModelCodingTests: XCTestCase {
         XCTAssertEqual(result.importKey, "youtube:abc")
     }
 
+    func testDecodesSearchResultWithSourceDetails() throws {
+        let json = """
+        {
+          "id": "youtube:abc",
+          "title": "Найдено",
+          "artist": "Канал",
+          "duration_seconds": 203.0,
+          "artwork_url": null,
+          "source": "youtube",
+          "source_label": "YouTube",
+          "source_id": "abc",
+          "source_url": "https://www.youtube.com/watch?v=abc",
+          "track_id": null,
+          "available_locally": false,
+          "can_import": true,
+          "search_category": "wide",
+          "channel": "Канал",
+          "published_at": "2026-05-04T10:00:00Z",
+          "album": null,
+          "release_year": null
+        }
+        """
+        let result = try decoder.decode(SearchResult.self, from: Data(json.utf8))
+
+        XCTAssertEqual(result.sourceLabel, "YouTube")
+        XCTAssertEqual(result.sourceTitle, "YouTube")
+        XCTAssertEqual(result.searchCategory, "wide")
+        XCTAssertEqual(result.channel, "Канал")
+        XCTAssertEqual(result.publishedAt, "2026-05-04T10:00:00Z")
+        XCTAssertFalse(result.isCatalogEntry)
+    }
+
+    func testDecodesCatalogEntry() throws {
+        let json = """
+        {
+          "id": "musicbrainz:abc",
+          "title": "Track",
+          "artist": "Artist",
+          "duration_seconds": 200.0,
+          "artwork_url": null,
+          "source": "musicbrainz",
+          "source_label": "MusicBrainz",
+          "source_id": "abc",
+          "source_url": null,
+          "track_id": null,
+          "available_locally": false,
+          "can_import": false,
+          "search_category": "catalog",
+          "channel": null,
+          "published_at": null,
+          "album": "Album",
+          "release_year": 2024
+        }
+        """
+        let result = try decoder.decode(SearchResult.self, from: Data(json.utf8))
+
+        XCTAssertTrue(result.isCatalogEntry)
+        XCTAssertEqual(result.sourceTitle, "MusicBrainz")
+        XCTAssertEqual(result.album, "Album")
+        XCTAssertEqual(result.releaseYear, 2024)
+        XCTAssertFalse(result.canImport)
+    }
+
     func testDecodesImportJobStatuses() throws {
         let trackID = UUID()
         let json = """

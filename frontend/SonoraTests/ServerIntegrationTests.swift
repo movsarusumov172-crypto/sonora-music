@@ -23,7 +23,7 @@ final class ServerIntegrationTests: XCTestCase {
         let tracks = try await client.tracks(limit: 10, offset: 0)
         XCTAssertGreaterThanOrEqual(tracks.total, tracks.items.count)
         let search = try await client.search(query: "integration-test", source: .library,
-                                             limit: 10, offset: 0)
+                                             searchMode: .all, limit: 10, offset: 0)
         XCTAssertGreaterThanOrEqual(search.total, search.items.count)
     }
 }

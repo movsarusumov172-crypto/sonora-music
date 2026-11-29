@@ -88,6 +88,8 @@ final class YouTubeQuickSearchModel {
             let page = try await api.search(
                 query: text,
                 source: .youtube,
+                // Режим не задан: намерение сервер определит по словам запроса.
+                searchMode: .all,
                 limit: Self.resultsLimit,
                 offset: 0
             )

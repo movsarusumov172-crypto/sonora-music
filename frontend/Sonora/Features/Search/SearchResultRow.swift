@@ -89,7 +89,15 @@ struct SearchResultRow: View {
             parts.append(PlaybackTimeFormatter.string(from: duration))
         }
         if !result.availableLocally {
-            parts.append(result.source.capitalized)
+            parts.append(result.sourceTitle)
+        }
+        if result.isCatalogEntry {
+            if let album = result.album {
+                parts.append(album)
+            }
+            if let year = result.releaseYear {
+                parts.append(String(year))
+            }
         }
         return parts.joined(separator: " · ")
     }
@@ -118,24 +126,29 @@ struct SearchResultRow: View {
 
     @ViewBuilder
     private var importControl: some View {
-        switch imports.phase(for: result) {
-        case .requesting?, .queued?:
-            progressLabel("В очереди")
-        case .processing(let progress)?:
-            progressLabel(progress.map { "\($0)%" } ?? "Обработка")
-        case .failed?:
-            Button {
-                imports.startImport(result)
-            } label: {
-                Label("Повторить", systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        case .completed?:
-            // Готовый импорт показывается кнопкой воспроизведения (см. playableTrackID).
+        if result.isCatalogEntry {
+            // Запись каталога — справочная строка: импортировать её не откуда.
             EmptyView()
-        case nil:
-            availabilityControl
+        } else {
+            switch imports.phase(for: result) {
+            case .requesting?, .queued?:
+                progressLabel("В очереди")
+            case .processing(let progress)?:
+                progressLabel(progress.map { "\($0)%" } ?? "Обработка")
+            case .failed?:
+                Button {
+                    imports.startImport(result)
+                } label: {
+                    Label("Повторить", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            case .completed?:
+                // Готовый импорт показывается кнопкой воспроизведения (см. playableTrackID).
+                EmptyView()
+            case nil:
+                availabilityControl
+            }
         }
     }
 

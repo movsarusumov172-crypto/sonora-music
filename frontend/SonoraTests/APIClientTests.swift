@@ -61,7 +61,7 @@ final class APIClientTests: XCTestCase {
 
     func testSendsSearchQueryWithAllSources() async throws {
         StubURLProtocol.reset(responses: [.init(status: 200, body: emptyPageJSON)])
-        _ = try await client.search(query: "Кино", source: .all, limit: 50, offset: 0)
+        _ = try await client.search(query: "Кино", source: .all, searchMode: .all, limit: 50, offset: 0)
 
         let url = try XCTUnwrap(StubURLProtocol.requests.first?.url)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -71,16 +71,40 @@ final class APIClientTests: XCTestCase {
 
     func testSearchCanUseLibraryWithoutExternalProvider() async throws {
         StubURLProtocol.reset(responses: [.init(status: 200, body: emptyPageJSON)])
-        _ = try await client.search(query: "Кино", source: .library, limit: 50, offset: 0)
+        _ = try await client.search(query: "Кино", source: .library, searchMode: .all, limit: 50, offset: 0)
 
         let url = try XCTUnwrap(StubURLProtocol.requests.first?.url)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         XCTAssertEqual(items.first { $0.name == "source" }?.value, "library")
     }
 
+    func testSearchSendsIntentMode() async throws {
+        StubURLProtocol.reset(responses: [.init(status: 200, body: emptyPageJSON)])
+        _ = try await client.search(query: "drift", source: .all, searchMode: .phonk, limit: 50, offset: 0)
+
+        let url = try XCTUnwrap(StubURLProtocol.requests.first?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "search_mode" }?.value, "phonk")
+    }
+
+    func testSearchCanAskForCatalogOnly() async throws {
+        StubURLProtocol.reset(responses: [.init(status: 200, body: emptyPageJSON)])
+        _ = try await client.search(
+            query: "radiohead",
+            source: .musicbrainz,
+            searchMode: .all,
+            limit: 50,
+            offset: 0
+        )
+
+        let url = try XCTUnwrap(StubURLProtocol.requests.first?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "source" }?.value, "musicbrainz")
+    }
+
     func testEncodesPlusSignInSearchQuery() async throws {
         StubURLProtocol.reset(responses: [.init(status: 200, body: emptyPageJSON)])
-        _ = try await client.search(query: "C++", source: .all, limit: 50, offset: 0)
+        _ = try await client.search(query: "C++", source: .all, searchMode: .all, limit: 50, offset: 0)
 
         let url = try XCTUnwrap(StubURLProtocol.requests.first?.url)
         let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))

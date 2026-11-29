@@ -23,6 +23,8 @@ struct SongView: View {
     @State private var playError: String?
     /// Пользователь нажал «Слушать» до того, как сервер скачал песню.
     @State private var shouldPlayWhenReady = false
+    /// После серверного импорта сохранить копию песни на этом iPhone.
+    @State private var shouldSaveToDeviceWhenReady = false
 
     var body: some View {
         ScrollView {
@@ -76,6 +78,10 @@ struct SongView: View {
         do {
             let track = try await search.playableTrack(id: trackID, library: library)
             serverTrack = track
+            if shouldSaveToDeviceWhenReady {
+                shouldSaveToDeviceWhenReady = false
+                offline.download(track)
+            }
             if shouldPlayWhenReady {
                 shouldPlayWhenReady = false
                 play(track)
@@ -137,7 +143,7 @@ struct SongView: View {
             Button {
                 startImport()
             } label: {
-                Label("Скачать на VPS и слушать", systemImage: "arrow.down.circle")
+                Label("Скачать и сохранить на iPhone", systemImage: "arrow.down.circle")
                     .frame(maxWidth: .infinity)
             }
             .controlSize(.large)
@@ -183,6 +189,17 @@ struct SongView: View {
                     .controlSize(.small)
                 Text("Сохраняем на устройство")
             }
+        } else if case .failed(let message)? = offline.downloads[track.id] {
+            VStack(spacing: Spacing.xxSmall) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                Button("Повторить сохранение") {
+                    offline.download(track)
+                }
+                .buttonStyle(.bordered)
+            }
         } else {
             Button {
                 offline.download(track)
@@ -198,7 +215,7 @@ struct SongView: View {
         case .requesting, .queued:
             VStack(spacing: Spacing.xxSmall) {
                 ProgressView()
-                Text("Сервер готовит песню")
+                Text("Получаем песню и сохраняем на iPhone")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -206,7 +223,10 @@ struct SongView: View {
         case .processing(let progress):
             VStack(spacing: Spacing.xxSmall) {
                 ProgressView(value: Double(progress ?? 0) / 100)
-                Text(progress.map { "Скачиваем на сервер: \($0)%" } ?? "Скачиваем на сервер")
+                Text(
+                    progress.map { "Готовим песню: \($0)%" }
+                        ?? "Готовим песню для iPhone"
+                )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -248,6 +268,7 @@ struct SongView: View {
             return
         }
         shouldPlayWhenReady = true
+        shouldSaveToDeviceWhenReady = true
         imports.startImport(result)
     }
 }

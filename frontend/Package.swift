@@ -26,6 +26,7 @@ let package = Package(
                 "Services/DiscoverStore.swift",
                 "Services/ListeningProfileStore.swift",
                 "Features/Home/YouTubeQuickSearch.swift",
+                "Features/Search/SearchViewModel.swift",
             ]
         ),
         .testTarget(

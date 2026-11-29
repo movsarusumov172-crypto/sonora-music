@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     storage_limit_bytes: int = 10737418240
     min_free_bytes: int = 1073741824
     youtube_api_key: str = ""
+    musicbrainz_user_agent: str = ""
     use_x_accel: bool = False
     public_base_url: str = ""
     signing_secret: str = ""

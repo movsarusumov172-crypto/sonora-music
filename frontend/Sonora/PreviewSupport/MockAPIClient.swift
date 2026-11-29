@@ -44,7 +44,11 @@ actor MockAPIClient: MusicAPI {
     }
 
     func search(
-        query: String, source: SearchSource, limit: Int, offset: Int
+        query: String,
+        source: SearchSource,
+        searchMode: SearchMode,
+        limit: Int,
+        offset: Int
     ) async throws -> Page<SearchResult> {
         let matches = LibraryGrouping.filtered(tracks, matching: query).map { track in
             SearchResult(

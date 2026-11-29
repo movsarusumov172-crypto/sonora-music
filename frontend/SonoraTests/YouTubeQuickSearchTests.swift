@@ -8,7 +8,7 @@ final class YouTubeQuickSearchTests: XCTestCase {
         let api = TestMusicAPI()
         var requestedSource: SearchSource?
         var requestedQuery: String?
-        api.onSearch = { query, source, _, _ in
+        api.onSearch = { query, source, _, _, _ in
             requestedQuery = query
             requestedSource = source
             return TestData.page([Self.makeResult(title: "Найдено")])
@@ -26,7 +26,7 @@ final class YouTubeQuickSearchTests: XCTestCase {
 
     func testEmptyQueryClearsResults() async throws {
         let api = TestMusicAPI()
-        api.onSearch = { _, _, _, _ in TestData.page([Self.makeResult(title: "Найдено")]) }
+        api.onSearch = { _, _, _, _, _ in TestData.page([Self.makeResult(title: "Найдено")]) }
 
         let model = YouTubeQuickSearchModel(api: api)
         model.query = "кино"
@@ -41,7 +41,7 @@ final class YouTubeQuickSearchTests: XCTestCase {
 
     func testResetStartsFromCleanSheet() async throws {
         let api = TestMusicAPI()
-        api.onSearch = { _, _, _, _ in TestData.page([Self.makeResult(title: "Найдено")]) }
+        api.onSearch = { _, _, _, _, _ in TestData.page([Self.makeResult(title: "Найдено")]) }
 
         let model = YouTubeQuickSearchModel(api: api)
         model.query = "кино"
@@ -57,7 +57,7 @@ final class YouTubeQuickSearchTests: XCTestCase {
 
     func testFailureIsReported() async throws {
         let api = TestMusicAPI()
-        api.onSearch = { _, _, _, _ in throw TestFailure(message: "YouTube недоступен") }
+        api.onSearch = { _, _, _, _, _ in throw TestFailure(message: "YouTube недоступен") }
 
         let model = YouTubeQuickSearchModel(api: api)
         model.query = "кино"

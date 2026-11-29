@@ -13,6 +13,18 @@ struct SearchView: View {
                 .navigationTitle("Поиск")
                 .toolbar {
                     if settings.isConfigured {
+                        Menu {
+                            Picker("Режим поиска", selection: $searchModel.searchMode) {
+                                ForEach(SearchMode.allCases) { mode in
+                                    Text(mode.title).tag(mode)
+                                }
+                            }
+                        } label: {
+                            Label(searchModel.searchMode.title, systemImage: "slider.horizontal.3")
+                        }
+                        .accessibilityLabel(
+                            "Режим поиска: \(searchModel.searchMode.title)"
+                        )
                         Button {
                             isImportPresented = true
                         } label: {
@@ -95,7 +107,9 @@ struct SearchView: View {
     }
 
     private func resultsList(library: [SearchResult], catalog: [SearchResult]) -> some View {
-        List {
+        let youtube = catalog.filter { !$0.isCatalogEntry }
+        let musicBrainz = catalog.filter(\.isCatalogEntry)
+        return List {
             if !library.isEmpty {
                 Section("В медиатеке") {
                     ForEach(library) { result in
@@ -103,15 +117,26 @@ struct SearchView: View {
                     }
                 }
             }
-            if !catalog.isEmpty {
+            if !youtube.isEmpty {
                 Section {
-                    ForEach(catalog) { result in
+                    ForEach(youtube) { result in
                         SearchResultRow(result: result)
                     }
                 } header: {
-                    Text("Каталог")
+                    Text("YouTube")
                 } footer: {
                     Text("Импорт выполняет сервер, если источник это разрешает.")
+                }
+            }
+            if !musicBrainz.isEmpty {
+                Section {
+                    ForEach(musicBrainz) { result in
+                        SearchResultRow(result: result)
+                    }
+                } header: {
+                    Text("Каталог MusicBrainz")
+                } footer: {
+                    Text("Справочные записи каталога: YouTube они не заменяют, импортировать их нельзя.")
                 }
             }
         }
