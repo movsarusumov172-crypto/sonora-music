@@ -18,12 +18,21 @@ def signature(kind: str, track_id: str, expiry: int) -> str:
 
 
 def signed_url(kind: str, track_id: str) -> tuple[str, datetime]:
+    return _signed(kind, track_id, f"tracks/{track_id}/{kind}")
+
+
+def signed_youtube_audio_url(video_id: str) -> tuple[str, datetime]:
+    """Подписанная ссылка на звук видео YouTube для AVPlayer (без токена в адресе)."""
+    return _signed("ytaudio", video_id, f"youtube/{video_id}/audio")
+
+
+def _signed(kind: str, resource_id: str, path: str) -> tuple[str, datetime]:
     if not settings.public_base_url.startswith("https://"):
         raise HTTPException(503, "Не настроен публичный HTTPS адрес")
     expiry = int(time.time()) + settings.signed_url_ttl_seconds
-    value = signature(kind, track_id, expiry)
+    value = signature(kind, resource_id, expiry)
     base = settings.public_base_url.rstrip("/")
-    url = f"{base}/api/v1/tracks/{track_id}/{kind}?exp={expiry}&sig={value}"
+    url = f"{base}/api/v1/{path}?exp={expiry}&sig={value}"
     return url, datetime.fromtimestamp(expiry, UTC)
 
 

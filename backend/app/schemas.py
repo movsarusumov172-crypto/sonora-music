@@ -100,3 +100,7 @@ class PlaybackInput(BaseModel):
 class ImportInput(BaseModel):
     source: str = Field(min_length=1, max_length=50)
     source_id: str = Field(min_length=1, max_length=2048)
+
+
+class YouTubeAudioPrefetchInput(BaseModel):
+    video_ids: list[str] = Field(max_length=50)

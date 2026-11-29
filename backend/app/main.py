@@ -9,15 +9,16 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import discover, musicbrainz, search_intent
+from app import discover, musicbrainz, search_intent, youtube_audio
 from app.config import settings
 from app.database import get_db
 from app.direct_import import ImportErrorDetail, validate_url
@@ -33,9 +34,10 @@ from app.schemas import (
     QueueInput,
     TrackInput,
     TrackUpdate,
+    YouTubeAudioPrefetchInput,
     YouTubePlaylistOut,
 )
-from app.signing import signed_url, verify_signature
+from app.signing import signed_url, signed_youtube_audio_url, verify_signature
 from app.storage_lock import serialize_storage
 
 app = FastAPI(title="Personal Music API", version="0.1.0")
@@ -48,10 +50,11 @@ ARTIST_FORM = Form(default=None, max_length=300)
 
 @app.middleware("http")
 async def authentication(request: Request, call_next):
-    is_media = (
-        request.method in ("GET", "HEAD")
-        and request.url.path.startswith(PREFIX + "/tracks/")
-        and request.url.path.rsplit("/", 1)[-1] in ("stream", "artwork")
+    path = request.url.path
+    # Поток, обложки и звук YouTube защищены подписью в адресе: AVPlayer не шлёт токен.
+    is_media = request.method in ("GET", "HEAD") and (
+        (path.startswith(PREFIX + "/tracks/") and path.rsplit("/", 1)[-1] in ("stream", "artwork"))
+        or (path.startswith(PREFIX + "/youtube/") and path.endswith("/audio"))
     )
     if request.url.path == PREFIX + "/health" or is_media:
         return await call_next(request)
@@ -634,6 +637,93 @@ def discover_category_items(
     category = discover.get_category(category_id)
     items = discover.category_items(category)
     return page(items[offset : offset + limit], len(items), limit, offset)
+
+
+def _checked_video_id(video_id: str) -> str:
+    if not youtube_audio.is_valid_video_id(video_id):
+        raise HTTPException(422, "Некорректный идентификатор YouTube")
+    return video_id
+
+
+@app.post(PREFIX + "/youtube/{video_id}/audio-link")
+def youtube_audio_link(video_id: str):
+    """Подписанная ссылка на звук видео. Подготовка ссылки YouTube начинается сразу."""
+    _checked_video_id(video_id)
+    youtube_audio.prefetch([video_id])
+    url, expires_at = signed_youtube_audio_url(video_id)
+    return {"stream_url": url, "expires_at": expires_at}
+
+
+@app.post(PREFIX + "/youtube/audio/prefetch", status_code=202)
+def youtube_audio_prefetch(payload: YouTubeAudioPrefetchInput):
+    """Заранее готовит звук песен, которые пользователь вот-вот откроет."""
+    video_ids = [_checked_video_id(video_id) for video_id in payload.video_ids]
+    return {"scheduled": youtube_audio.prefetch(video_ids)}
+
+
+# Заголовки ответа googlevideo, которые нужны AVPlayer для перемотки и буферизации.
+_PASSED_AUDIO_HEADERS = ("content-length", "content-range", "last-modified", "etag")
+
+
+@app.get(PREFIX + "/youtube/{video_id}/audio")
+@app.head(PREFIX + "/youtube/{video_id}/audio")
+async def youtube_audio_stream(
+    video_id: str,
+    request: Request,
+    exp: str | None = None,
+    sig: str | None = None,
+):
+    """Звук видео YouTube потоком, с поддержкой Range.
+
+    Сервер ничего не сохраняет: байты идут от YouTube к телефону по мере чтения.
+    """
+    _checked_video_id(video_id)
+    verify_signature("ytaudio", video_id, exp, sig)
+    upstream = await _open_youtube_audio(video_id, request)
+    headers = {
+        name: upstream.headers[name] for name in _PASSED_AUDIO_HEADERS if name in upstream.headers
+    }
+    headers["accept-ranges"] = "bytes"
+    if request.method == "HEAD":
+        await upstream.aclose()
+        return Response(status_code=upstream.status_code, headers=headers, media_type="audio/mp4")
+
+    async def body():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        finally:
+            # Закрываем только ответ: соединение с YouTube остаётся для следующих кусков.
+            await upstream.aclose()
+
+    return StreamingResponse(
+        body(), status_code=upstream.status_code, headers=headers, media_type="audio/mp4"
+    )
+
+
+async def _open_youtube_audio(video_id: str, request: Request):
+    """Открывает поток от googlevideo. Протухшую ссылку один раз получаем заново."""
+    for attempt in range(2):
+        source = await run_in_threadpool(youtube_audio.resolve, video_id)
+        headers = dict(source.headers)
+        # Звук отдаём как есть: со сжатием не совпала бы длина файла для перемотки.
+        headers["Accept-Encoding"] = "identity"
+        if "range" in request.headers:
+            headers["Range"] = request.headers["range"]
+        client = youtube_audio.upstream_client()
+        upstream = await client.send(
+            client.build_request(request.method, source.url, headers=headers), stream=True
+        )
+        if upstream.status_code in (200, 206):
+            return upstream
+        await upstream.aclose()
+        if upstream.status_code == 416:
+            raise HTTPException(416, "Запрошенный диапазон вне файла")
+        youtube_audio.forget(video_id)
+        if attempt == 0 and upstream.status_code in (403, 410):
+            continue
+        raise HTTPException(502, f"YouTube отказал в звуке (код {upstream.status_code})")
+    raise HTTPException(502, "YouTube отказал в звуке")
 
 
 @app.post(PREFIX + "/imports", status_code=202)

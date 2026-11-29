@@ -20,6 +20,10 @@ protocol MusicAPI: Sendable {
     func deleteTrack(id: UUID) async throws
     /// Свежая подписанная ссылка на поток. Запрашивается перед каждым запуском трека.
     func streamLink(trackID: UUID) async throws -> StreamLink
+    /// Подписанная ссылка на звук видео YouTube: сервер отдаёт только аудиодорожку.
+    func youtubeAudioLink(videoID: String) async throws -> StreamLink
+    /// Просит сервер заранее подготовить звук песен, которые вот-вот откроют.
+    func prefetchYouTubeAudio(videoIDs: [String]) async throws
 
     func startImport(source: String, sourceID: String) async throws -> ImportJob
     func importJob(id: UUID) async throws -> ImportJob

@@ -139,12 +139,17 @@ struct FullPlayerView: View {
             Spacer()
 
             Menu {
-                TrackMenuItems(
-                    track: track,
-                    onAddToPlaylist: { isAddingToPlaylist = true },
-                    onDelete: { isConfirmingDelete = true },
-                    showsQueueActions: false
-                )
+                if let youtubeResult = track.youtubeSearchResult {
+                    // Песни YouTube нет в медиатеке: из действий только скачивание.
+                    YouTubeDownloadMenuItem(result: youtubeResult)
+                } else {
+                    TrackMenuItems(
+                        track: track,
+                        onAddToPlaylist: { isAddingToPlaylist = true },
+                        onDelete: { isConfirmingDelete = true },
+                        showsQueueActions: false
+                    )
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.title3.weight(.semibold))
@@ -176,7 +181,11 @@ struct FullPlayerView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            FavoriteButton(track: track)
+            if let youtubeResult = track.youtubeSearchResult {
+                YouTubeDownloadIconButton(result: youtubeResult)
+            } else {
+                FavoriteButton(track: track)
+            }
         }
     }
 

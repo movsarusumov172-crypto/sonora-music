@@ -5,12 +5,22 @@ import Foundation
 extension QueueState {
     /// Очередь для `PUT /queue`. Если она длиннее лимита сервера, отправляется окно
     /// вокруг текущего трека, чтобы он точно попал на сервер.
+    ///
+    /// Песни YouTube, играющие звуком с сервера, в медиатеке нет — сервер их не примет,
+    /// поэтому они в серверную очередь не попадают.
     static func serverWindow(of queue: QueueManager, limit: Int) -> QueueState {
-        let trackIDs = queue.entries.map(\.track.id)
-        guard trackIDs.count > limit, let current = queue.currentIndex else {
+        var trackIDs: [UUID] = []
+        var serverCurrentIndex: Int?
+        for (index, entry) in queue.entries.enumerated() where !entry.track.isRemoteYouTube {
+            if index == queue.currentIndex {
+                serverCurrentIndex = trackIDs.count
+            }
+            trackIDs.append(entry.track.id)
+        }
+        guard trackIDs.count > limit, let current = serverCurrentIndex else {
             return QueueState(
                 trackIDs: Array(trackIDs.prefix(limit)),
-                currentIndex: queue.currentIndex.flatMap { $0 < limit ? $0 : nil },
+                currentIndex: serverCurrentIndex.flatMap { $0 < limit ? $0 : nil },
                 shuffle: queue.isShuffled,
                 repeatMode: queue.repeatMode
             )

@@ -5,12 +5,24 @@ struct YouTubePlaylistSheet: View {
     let playlistID: String
 
     @Environment(SearchViewModel.self) private var search
+    @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @State private var playlist: YouTubePlaylist?
     @State private var selectedItemIDs: Set<String> = []
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var isPlayerPresented = false
+    @State private var isNowPlayingPresented = false
+
+    /// Выбранные песни играют в нашем плеере звуком с сервера, видео не грузится.
+    private func listenToSelection() {
+        guard let first = selectedItems.first(where: YouTubeListening.isListenable),
+              YouTubeListeningAction.play(first, in: selectedItems, playback: playback)
+        else {
+            return
+        }
+        isNowPlayingPresented = true
+    }
 
     private var selectedItems: [SearchResult] {
         guard let playlist else { return [] }
@@ -93,10 +105,15 @@ struct YouTubePlaylistSheet: View {
             }
 
             Section {
+                Button(action: listenToSelection) {
+                    Label("Слушать выбранное", systemImage: "play.fill")
+                }
+                .disabled(selectedItems.isEmpty)
+                .modalNowPlaying(isPresented: $isNowPlayingPresented)
                 Button {
                     isPlayerPresented = true
                 } label: {
-                    Label("Слушать выбранное на YouTube", systemImage: "play.fill")
+                    Label("Смотреть видео", systemImage: "play.rectangle")
                 }
                 .disabled(selectedItems.isEmpty)
                 .fullScreenCover(isPresented: $isPlayerPresented) {

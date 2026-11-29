@@ -23,6 +23,9 @@ All paths relative to `/api/v1`.
 | GET | /youtube/playlists/{playlist_id} | public YouTube playlist ID | 200 YouTubePlaylist |
 | GET | /discover/categories | — | 200 DiscoverCategoryPage |
 | GET | /discover/categories/{category_id}/items | limit, offset | 200 SearchResultPage |
+| POST | /youtube/{video_id}/audio-link | — | 200 StreamLink |
+| GET, HEAD | /youtube/{video_id}/audio | exp, sig; optional Range header | 200/206 audio/mp4 |
+| POST | /youtube/audio/prefetch | YouTubeAudioPrefetch | 202 {scheduled} |
 | GET | /tracks | limit, offset | 200 TrackPage |
 | GET | /tracks/{id} | — | 200 Track |
 | DELETE | /tracks/{id} | — | 204 |
@@ -83,6 +86,13 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 - YouTube Data API does not expose a personal home feed, so recommendations are a fixed set of YouTube music categories: `GET /discover/categories` returns `{id, title, language: ru|foreign, mood: hits|sad|love}`.
 - `GET /discover/categories/{id}/items` returns a SearchResultPage of YouTube videos for the category: YouTube search in the Music category with a category-specific query, region and relevance language, videos longer than 12 minutes excluded. Results are cached on the server for 6 hours to stay within the API quota. Unknown category: 404; missing YouTube key or YouTube failure: 503.
 - Items use `source = "youtube"` and can play through the embedded YouTube player or be imported by the worker. Categories are ordered by the user's listening history stored on the device.
+
+## YouTube audio without video
+
+- `POST /youtube/{video_id}/audio-link` (bearer) returns a signed StreamLink to `/youtube/{video_id}/audio` and starts resolving the audio track on the server. The iOS app plays YouTube songs in its own player through this link; no video is transferred.
+- `GET/HEAD /youtube/{video_id}/audio?exp&sig` is a signed media URL (no bearer). The server obtains the direct audio-only URL (format 140, stereo AAC in MP4) with yt-dlp, caches it for 4 hours and proxies bytes without storing them, forwarding Range and returning 200/206 with Content-Length and Content-Range. An expired upstream URL is resolved again once. Upstream failure: 502.
+- `POST /youtube/audio/prefetch` `{"video_ids": [...]}` (up to 50) resolves audio URLs in the background (3 at a time) for songs the user is likely to open: the first tiles of home shelves, the first search results and the next songs of the queue. A prefetched song starts in about 1–2 s, otherwise resolving takes about 5–7 s.
+- This path separates audio from YouTube video, which YouTube's API policies prohibit; it exists at the owner's explicit request for a private single-user server.
 
 ## Audio delivery: mandatory AVPlayer compatibility
 

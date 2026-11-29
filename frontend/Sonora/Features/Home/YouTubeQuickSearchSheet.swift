@@ -17,6 +17,8 @@ struct YouTubeQuickSearchSheet: View {
             }
             .navigationTitle("Поиск на YouTube")
             .navigationBarTitleDisplayMode(.inline)
+            // Экран — лист: наш плеер показывается поверх него, а не под ним.
+            .environment(\.presentsPlayerModally, true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }

@@ -14,8 +14,10 @@ struct SearchResultRow: View {
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(ListeningProfileStore.self) private var profile
     @Environment(\.expandPlayer) private var expandPlayer
+    @Environment(\.presentsPlayerModally) private var presentsPlayerModally
     @State private var isOpening = false
     @State private var isYouTubePlayerPresented = false
+    @State private var isNowPlayingPresented = false
     @State private var playError: String?
 
     var body: some View {
@@ -25,6 +27,7 @@ struct SearchResultRow: View {
             .fullScreenCover(isPresented: $isYouTubePlayerPresented) {
                 YouTubePlayerSheet(result: result, in: queue)
             }
+            .modalNowPlaying(isPresented: $isNowPlayingPresented)
     }
 
     @ViewBuilder
@@ -38,33 +41,51 @@ struct SearchResultRow: View {
             .buttonStyle(.plain)
             .accessibilityHint("Воспроизвести")
         } else if isYouTubeResult {
-            Button(action: openYouTubePlayer) {
+            Button(action: listen) {
                 rowContent(trailing: youTubeIndicator)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Слушать во встроенном плеере YouTube")
+            .accessibilityHint("Слушать звук без видео")
             .contextMenu {
-                YouTubeResultMenuItems(result: result, onListen: openYouTubePlayer)
+                YouTubeResultMenuItems(
+                    result: result,
+                    onListen: listen,
+                    onWatchVideo: watchVideo
+                )
             }
         } else {
             rowContent(trailing: importControl)
         }
     }
 
-    private func openYouTubePlayer() {
+    /// Песня YouTube играет в нашем плеере звуком с сервера — видео не грузится.
+    private func listen() {
+        profile.recordYouTubePlay(result, categoryID: categoryID)
+        guard YouTubeListeningAction.play(result, in: queue, playback: playback) else {
+            // Звуком не получится (нет корректного ID) — остаётся видео.
+            isYouTubePlayerPresented = true
+            return
+        }
+        if presentsPlayerModally {
+            isNowPlayingPresented = true
+        } else {
+            expandPlayer()
+        }
+    }
+
+    private func watchVideo() {
         profile.recordYouTubePlay(result, categoryID: categoryID)
         isYouTubePlayerPresented = true
     }
 
-    /// Результаты YouTube слушаются во встроенном плеере YouTube, без скачивания.
     private var isYouTubeResult: Bool {
         result.source == "youtube"
     }
 
     private var youTubeIndicator: some View {
-        Image(systemName: "play.rectangle.fill")
+        Image(systemName: "play.circle.fill")
             .font(.title2)
-            .foregroundStyle(.red)
+            .foregroundStyle(Color.accentColor)
             .accessibilityHidden(true)
     }
 

@@ -89,8 +89,10 @@ final class PlaybackStateStore {
         lastServerSync = now
 
         let queueState = QueueState.serverWindow(of: queue, limit: Self.serverQueueLimit)
+        // Песню YouTube, играющую звуком с сервера, сервер в медиатеке не знает.
+        let serverTrackID = queue.currentTrack.flatMap { $0.isRemoteYouTube ? nil : $0.id }
         let update = PlaybackUpdate.current(
-            trackID: queue.currentTrack?.id,
+            trackID: serverTrackID,
             positionSeconds: positionSeconds,
             isPlaying: isPlaying
         )

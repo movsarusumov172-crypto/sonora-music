@@ -14,6 +14,7 @@ actor MockAPIClient: MusicAPI {
     private var queueState = QueueState.empty
     private var jobs: [UUID: ImportJob] = [:]
     private var lastPlaybackUpdate: PlaybackUpdate?
+    private var prefetchedVideoIDs: [String] = []
 
     init() {
         let fixtureTracks = PreviewFixtures.tracks
@@ -139,6 +140,18 @@ actor MockAPIClient: MusicAPI {
     func deleteTrack(id: UUID) async throws {
         tracks.removeAll { $0.id == id }
         favoriteIDs.removeAll { $0 == id }
+    }
+
+    func youtubeAudioLink(videoID: String) async throws -> StreamLink {
+        throw APIError.server(
+            status: 503,
+            code: "mock_without_audio",
+            message: "В режиме разработки без сервера звука YouTube нет."
+        )
+    }
+
+    func prefetchYouTubeAudio(videoIDs: [String]) async throws {
+        prefetchedVideoIDs.append(contentsOf: videoIDs)
     }
 
     func streamLink(trackID: UUID) async throws -> StreamLink {

@@ -293,7 +293,9 @@ final class AudioPlaybackManager {
     /// Убирает из очереди треки, которых больше нет на сервере (например, восстановленную
     /// с устройства очередь после удаления трека с другого устройства).
     func removeTracks(missingFrom isAvailable: (UUID) -> Bool) {
-        let missingIDs = Set(queue.entries.map(\.track.id).filter { !isAvailable($0) })
+        // Песни YouTube, играющие звуком с сервера, в медиатеке и не должны быть.
+        let libraryIDs = queue.entries.map(\.track).filter { !$0.isRemoteYouTube }.map(\.id)
+        let missingIDs = Set(libraryIDs.filter { !isAvailable($0) })
         for trackID in missingIDs {
             removeTrackEverywhere(trackID)
         }
@@ -420,6 +422,7 @@ final class AudioPlaybackManager {
             beginListeningSession(for: track, at: request.startPosition)
             loadNowPlayingArtwork(for: track)
             onTrackStarted?(track)
+            prefetchUpcomingYouTubeAudio()
         }
 
         loadGeneration += 1
@@ -461,7 +464,32 @@ final class AudioPlaybackManager {
         if let localURL = dependencies.offline.localFileURL(for: track.id) {
             return localURL
         }
+        if let videoID = track.youtubeVideoID {
+            return try await dependencies.api.youtubeAudioLink(videoID: videoID).streamURL
+        }
         return try await dependencies.api.streamLink(trackID: track.id).streamURL
+    }
+
+    /// Сколько следующих песен YouTube сервер готовит заранее, чтобы листание было быстрым.
+    static let youtubePrefetchCount = 3
+
+    private func prefetchUpcomingYouTubeAudio() {
+        let videoIDs = queue.upcomingEntries
+            .prefix(Self.youtubePrefetchCount)
+            .compactMap(\.track.youtubeVideoID)
+        guard !videoIDs.isEmpty else { return }
+        let api = dependencies.api
+        Task { [weak self] in
+            do {
+                try await api.prefetchYouTubeAudio(videoIDs: videoIDs)
+            } catch {
+                // Только ускорение: без него следующая песня просто начнётся медленнее.
+                let reason = error.localizedDescription
+                self?.logger.info(
+                    "Звук следующих песен не подготовлен: \(reason, privacy: .public)"
+                )
+            }
+        }
     }
 
     private func install(_ item: AVPlayerItem, request: LoadRequest) {
@@ -639,6 +667,8 @@ final class AudioPlaybackManager {
     private struct ListeningSession {
         let trackID: UUID
         let durationSeconds: Double
+        /// Песня YouTube звуком с сервера: в историю сервера её не пишем.
+        let isRemoteYouTube: Bool
         var listenedSeconds: Double = 0
         var lastPosition: Double
     }
@@ -647,6 +677,7 @@ final class AudioPlaybackManager {
         listening = ListeningSession(
             trackID: track.id,
             durationSeconds: track.durationSeconds,
+            isRemoteYouTube: track.isRemoteYouTube,
             lastPosition: position
         )
     }
@@ -666,6 +697,8 @@ final class AudioPlaybackManager {
     private func finishListeningSession(completed: Bool) {
         guard let session = listening else { return }
         listening = nil
+        // Песню YouTube, играющую звуком с сервера, сервер в медиатеке не знает.
+        guard !session.isRemoteYouTube else { return }
         // Без известной длительности порог — обычные 30 секунд.
         let threshold = session.durationSeconds > 0
             ? min(Self.historyMinimumSeconds, session.durationSeconds / 2)

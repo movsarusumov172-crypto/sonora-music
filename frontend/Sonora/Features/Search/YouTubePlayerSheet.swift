@@ -577,18 +577,6 @@ private struct YouTubePlayerScreen: View {
     }
 }
 
-/// Идентификатор видео YouTube: 11 символов из латиницы, цифр, «_» и «-».
-enum YouTubeVideoID {
-    static let length = 11
-    static let allowedCharacters = CharacterSet(
-        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
-    )
-
-    static func isValid(_ value: String) -> Bool {
-        value.count == length && value.unicodeScalars.allSatisfy(allowedCharacters.contains)
-    }
-}
-
 /// Управление встроенным плеером YouTube через его JavaScript API.
 @MainActor
 @Observable

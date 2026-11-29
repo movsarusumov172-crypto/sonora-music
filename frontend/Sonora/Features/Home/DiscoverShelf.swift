@@ -7,17 +7,24 @@ import SwiftUI
 struct DiscoverShelvesView: View {
     @Environment(DiscoverStore.self) private var discover
     @Environment(ListeningProfileStore.self) private var profile
-    /// Открытая песня. Плеер показывается отсюда, а не из плитки: если подборка
-    /// обновится и плитка исчезнет, открытый плеер не закроется.
+    @Environment(AudioPlaybackManager.self) private var playback
+    @Environment(\.expandPlayer) private var expandPlayer
+    /// Видео, открытое на просмотр. Показывается отсюда, а не из плитки: если подборка
+    /// обновится и плитка исчезнет, открытое видео не закроется.
     @State private var openedSong: OpenedYouTubeSong?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
             ForEach(rankedCategories) { category in
                 if let items = discover.items[category.id], !items.isEmpty {
-                    DiscoverShelf(category: category, items: items) { song in
-                        openedSong = OpenedYouTubeSong(result: song, queue: items)
-                    }
+                    DiscoverShelf(
+                        category: category,
+                        items: items,
+                        onListen: { song in listen(song, in: items) },
+                        onWatch: { song in
+                            openedSong = OpenedYouTubeSong(result: song, queue: items)
+                        }
+                    )
                 }
             }
         }
@@ -29,13 +36,23 @@ struct DiscoverShelvesView: View {
     private var rankedCategories: [DiscoverCategory] {
         discover.rankedCategories(using: profile.profile)
     }
+
+    /// Песня играет в нашем плеере звуком с сервера; остальные песни подборки — в очереди.
+    private func listen(_ song: SearchResult, in items: [SearchResult]) {
+        if YouTubeListeningAction.play(song, in: items, playback: playback) {
+            expandPlayer()
+        } else {
+            openedSong = OpenedYouTubeSong(result: song, queue: items)
+        }
+    }
 }
 
 /// Подборка на главной: четыре песни сеткой 2×2 и кнопка «Ещё» с полным списком.
 struct DiscoverShelf: View {
     let category: DiscoverCategory
     let items: [SearchResult]
-    let onOpen: (SearchResult) -> Void
+    let onListen: (SearchResult) -> Void
+    let onWatch: (SearchResult) -> Void
 
     /// Сколько песен показываем в сетке на главной.
     static let tileCount = 4
@@ -52,9 +69,12 @@ struct DiscoverShelf: View {
             }
             LazyVGrid(columns: columns, spacing: Spacing.small) {
                 ForEach(Array(items.prefix(Self.tileCount))) { item in
-                    DiscoverSongTile(result: item, categoryID: category.id) {
-                        onOpen(item)
-                    }
+                    DiscoverSongTile(
+                        result: item,
+                        categoryID: category.id,
+                        onListen: { onListen(item) },
+                        onWatch: { onWatch(item) }
+                    )
                 }
             }
             .padding(.horizontal, Spacing.medium)
@@ -66,12 +86,13 @@ struct DiscoverShelf: View {
 struct DiscoverSongTile: View {
     let result: SearchResult
     let categoryID: String
-    let onOpen: () -> Void
+    let onListen: () -> Void
+    let onWatch: () -> Void
 
     @Environment(ListeningProfileStore.self) private var profile
 
     var body: some View {
-        Button(action: openPlayer) {
+        Button(action: listen) {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 ArtworkView(
                     searchResult: result,
@@ -96,15 +117,20 @@ struct DiscoverSongTile: View {
         }
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel("\(result.title), \(result.artist)")
-        .accessibilityHint("Слушать во встроенном плеере YouTube")
+        .accessibilityHint("Слушать звук без видео")
         .contextMenu {
-            YouTubeResultMenuItems(result: result, onListen: openPlayer)
+            YouTubeResultMenuItems(result: result, onListen: listen, onWatchVideo: watch)
         }
     }
 
-    private func openPlayer() {
+    private func listen() {
         profile.recordYouTubePlay(result, categoryID: categoryID)
-        onOpen()
+        onListen()
+    }
+
+    private func watch() {
+        profile.recordYouTubePlay(result, categoryID: categoryID)
+        onWatch()
     }
 }
 

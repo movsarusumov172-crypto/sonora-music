@@ -80,6 +80,15 @@ final class APIClient: MusicAPI {
         try await fetch(APIEndpoint(method: .post, path: APIPath.streamLink(trackID)))
     }
 
+    func youtubeAudioLink(videoID: String) async throws -> StreamLink {
+        try await fetch(APIEndpoint(method: .post, path: APIPath.youtubeAudioLink(videoID)))
+    }
+
+    func prefetchYouTubeAudio(videoIDs: [String]) async throws {
+        let body = YouTubePrefetchBody(videoIDs: videoIDs)
+        _ = try await perform(.json(.post, APIPath.youtubeAudioPrefetch, body: body))
+    }
+
     // MARK: - Импорт и загрузка
 
     func startImport(source: String, sourceID: String) async throws -> ImportJob {

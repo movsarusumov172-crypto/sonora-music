@@ -55,6 +55,11 @@ enum APIPath {
 
     static func track(_ id: UUID) -> String { "tracks/\(id.apiString)" }
     static func streamLink(_ id: UUID) -> String { "tracks/\(id.apiString)/stream-link" }
+    static let youtubeAudioPrefetch = "youtube/audio/prefetch"
+
+    static func youtubeAudioLink(_ videoID: String) -> String {
+        "youtube/\(videoID)/audio-link"
+    }
     static func youtubePlaylist(_ id: String) -> String { "youtube/playlists/\(id)" }
     static func importJob(_ id: UUID) -> String { "imports/\(id.apiString)" }
     static func favorite(_ trackID: UUID) -> String { "favorites/\(trackID.apiString)" }
@@ -108,5 +113,13 @@ struct HistoryBody: Encodable {
         case trackID = "track_id"
         case positionSeconds = "position_seconds"
         case completed
+    }
+}
+
+struct YouTubePrefetchBody: Encodable {
+    let videoIDs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case videoIDs = "video_ids"
     }
 }

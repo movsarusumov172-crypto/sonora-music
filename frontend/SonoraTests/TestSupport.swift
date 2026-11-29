@@ -112,6 +112,19 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
     func track(id: UUID) async throws -> Track { try await onTrack(id) }
     func deleteTrack(id: UUID) async throws {}
 
+    var onYouTubeAudioLink: (String) async throws -> StreamLink = { _ in
+        throw TestMusicAPI.unexpected("youtubeAudioLink")
+    }
+    private(set) var prefetchedVideoIDs: [String] = []
+
+    func youtubeAudioLink(videoID: String) async throws -> StreamLink {
+        try await onYouTubeAudioLink(videoID)
+    }
+
+    func prefetchYouTubeAudio(videoIDs: [String]) async throws {
+        prefetchedVideoIDs.append(contentsOf: videoIDs)
+    }
+
     func streamLink(trackID: UUID) async throws -> StreamLink {
         throw Self.unexpected("streamLink")
     }

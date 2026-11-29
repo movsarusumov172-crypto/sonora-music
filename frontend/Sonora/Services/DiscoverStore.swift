@@ -48,6 +48,7 @@ final class DiscoverStore {
                 total: loadedCategories.count
             )
             saveSnapshot()
+            prepareVisibleSongs()
         } catch is CancellationError {
             return
         } catch {
@@ -93,6 +94,23 @@ final class DiscoverStore {
         } catch {
             errorMessage = "Не удалось сохранить рекомендации на устройстве: "
                 + error.localizedDescription
+        }
+    }
+
+    /// Сколько первых песен каждой подборки сервер готовит заранее — это плитки главной.
+    static let prefetchPerCategory = 4
+
+    /// Просит сервер заранее подготовить звук плиток главной: нажатие — почти сразу звук.
+    private func prepareVisibleSongs() {
+        let videoIDs = categories
+            .flatMap { (items[$0.id] ?? []).prefix(Self.prefetchPerCategory) }
+            .filter(YouTubeListening.isListenable)
+            .map(\.sourceID)
+        guard !videoIDs.isEmpty else { return }
+        let api = self.api
+        Task {
+            // Только ускорение: если не вышло, песня подготовится при нажатии.
+            try? await api.prefetchYouTubeAudio(videoIDs: videoIDs)
         }
     }
 

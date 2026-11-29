@@ -167,11 +167,27 @@ final class SearchViewModel {
             let library = page.items.filter(\.availableLocally)
             let catalog = page.items.filter { !$0.availableLocally }
             state = .loaded(library: library, catalog: catalog)
+            prepareYouTubeAudio(for: catalog)
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             state = .failed(message: "Поиск не удался: \(error.localizedDescription)")
+        }
+    }
+
+    /// Сколько первых песен YouTube в выдаче сервер готовит заранее: их нажимают чаще всего.
+    static let prefetchResultsCount = 5
+
+    private func prepareYouTubeAudio(for results: [SearchResult]) {
+        let videoIDs = results.filter(YouTubeListening.isListenable)
+            .prefix(Self.prefetchResultsCount)
+            .map(\.sourceID)
+        guard !videoIDs.isEmpty else { return }
+        let api = self.api
+        Task {
+            // Только ускорение: если не вышло, песня подготовится при нажатии.
+            try? await api.prefetchYouTubeAudio(videoIDs: Array(videoIDs))
         }
     }
 
