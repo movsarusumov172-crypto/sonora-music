@@ -22,6 +22,7 @@ final class AppDependencies {
     let discover: DiscoverStore
     let phoneDownloads: PhoneDownloadService
     let listeningProfile: ListeningProfileStore
+    let personalRecommendations: PersonalRecommendations
     /// Поиск песни на YouTube с главной — по кнопке-лупе.
     let quickSearch: YouTubeQuickSearchModel
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
@@ -80,6 +81,7 @@ final class AppDependencies {
         listeningProfile = ListeningProfileStore(
             fileURL: storeInMemory ? nil : locations.listeningProfile
         )
+        personalRecommendations = PersonalRecommendations(api: api)
         settingsModel = SettingsViewModel(
             api: api,
             artworkCache: artworkCache,
@@ -156,6 +158,10 @@ final class AppDependencies {
         async let recommendationsRefresh: Void = home.loadRecommendations()
         async let discoverRefresh: Void = discover.load()
         _ = await (libraryRefresh, historyRefresh, recommendationsRefresh, discoverRefresh)
+        await personalRecommendations.refresh(
+            listened: listeningProfile.profile.listenedTracks ?? [],
+            serverHistory: history.recentTracks
+        )
         // Только по свежей медиатеке: со старым снимком можно ошибочно убрать новые треки.
         if library.loadState == .loaded {
             playback.removeTracks { [library] id in library.track(id: id) != nil }
@@ -186,6 +192,16 @@ final class AppDependencies {
         }
         playback.onTrackStarted = { [listeningProfile] track in
             listeningProfile.recordLibraryPlay(track)
+        }
+        playback.onMeaningfulPlay = { [weak self] track in
+            guard let self else { return }
+            self.listeningProfile.recordListened(track)
+            Task {
+                await self.personalRecommendations.refresh(
+                    listened: self.listeningProfile.profile.listenedTracks ?? [],
+                    serverHistory: self.history.recentTracks
+                )
+            }
         }
         network.onReconnect = { [weak self] in
             guard let self else { return }

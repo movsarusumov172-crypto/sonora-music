@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(ListeningHistoryStore.self) private var history
     @Environment(HomeViewModel.self) private var home
     @Environment(DiscoverStore.self) private var discover
+    @Environment(PersonalRecommendations.self) private var personalRecommendations
     @Environment(YouTubeQuickSearchModel.self) private var quickSearch
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.appDependencies) private var dependencies
@@ -93,7 +94,8 @@ struct HomeView: View {
         let messages = [
             history.errorMessage,
             home.recommendationsError,
-            discover.errorMessage
+            discover.errorMessage,
+            personalRecommendations.errorMessage
         ]
         .compactMap { $0 }
         if !messages.isEmpty {

@@ -61,6 +61,18 @@ final class ListeningProfileTests: XCTestCase {
         XCTAssertEqual(reloaded.profile.categoryPlays["ru_hits"], 1)
     }
 
+    func testOldProfileCanBeReadAndNewListeningIsSaved() async throws {
+        let old = Data(#"{"categoryPlays":{"ru_hits":1},"languagePlays":{"ru":1}}"#.utf8)
+        var profile = try JSONDecoder().decode(ListeningProfile.self, from: old)
+        let track = TestData.track(1, artist: "Miyagi")
+        profile.recordListened(track)
+        let restored = try JSONDecoder().decode(
+            ListeningProfile.self, from: JSONEncoder().encode(profile)
+        )
+        XCTAssertEqual(restored.listenedTracks?.first?.id, track.id)
+        XCTAssertEqual(restored.categoryPlays["ru_hits"], 1)
+    }
+
     private static func makeResult(title: String, artist: String) -> SearchResult {
         SearchResult(
             id: "youtube:abc",
@@ -75,6 +87,32 @@ final class ListeningProfileTests: XCTestCase {
             availableLocally: false,
             canImport: true
         )
+    }
+}
+
+@MainActor
+final class PersonalRecommendationsTests: XCTestCase {
+    func testSearchUsesHistoryAndExcludesHeardVideos() async {
+        let api = TestMusicAPI()
+        let heard = SearchResult(
+            id: "heard", title: "Miyagi - Track", artist: "Hajime",
+            durationSeconds: 200, artworkURL: nil, source: "youtube",
+            sourceID: "abcdefghijk", sourceURL: nil, trackID: nil,
+            availableLocally: false, canImport: true
+        )
+        let fresh = SearchResult(
+            id: "fresh", title: "Miyagi - New", artist: "Hajime",
+            durationSeconds: 180, artworkURL: nil, source: "youtube",
+            sourceID: "lmnopqrstuv", sourceURL: nil, trackID: nil,
+            availableLocally: false, canImport: true
+        )
+        api.onSearch = { query, _, _, _, _ in
+            XCTAssertEqual(query, "Miyagi")
+            return TestData.page([heard, fresh, fresh])
+        }
+        let store = PersonalRecommendations(api: api)
+        await store.refresh(listened: [Track.remoteYouTube(heard)], serverHistory: [])
+        XCTAssertEqual(store.items.map(\.sourceID), ["lmnopqrstuv"])
     }
 }
 

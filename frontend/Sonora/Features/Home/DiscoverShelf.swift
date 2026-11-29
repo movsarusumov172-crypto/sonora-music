@@ -6,6 +6,7 @@ import SwiftUI
 /// выше. Пустые подборки (сервер не отдал песен) на главную не попадают.
 struct DiscoverShelvesView: View {
     @Environment(DiscoverStore.self) private var discover
+    @Environment(PersonalRecommendations.self) private var personal
     @Environment(ListeningProfileStore.self) private var profile
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.expandPlayer) private var expandPlayer
@@ -15,6 +16,22 @@ struct DiscoverShelvesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
+            if !personal.items.isEmpty {
+                DiscoverShelf(
+                    category: DiscoverCategory(
+                        id: "personal", title: "На основе прослушанного",
+                        language: .ru, mood: "personal"
+                    ),
+                    items: personal.items,
+                    onListen: { song in listen(song, in: personal.items) },
+                    onWatch: { song in
+                        openedSong = OpenedYouTubeSong(result: song, queue: personal.items)
+                    }
+                )
+            } else if personal.isLoading {
+                ProgressView("Подбираем музыку")
+                    .padding(.horizontal, Spacing.medium)
+            }
             ForEach(rankedCategories) { category in
                 if let items = discover.items[category.id], !items.isEmpty {
                     DiscoverShelf(

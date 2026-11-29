@@ -85,6 +85,7 @@ final class AudioPlaybackManager {
     @ObservationIgnored var onHistoryRecorded: (@MainActor () -> Void)?
     /// Вызывается, когда пользователь запустил трек (не при восстановлении после сбоя).
     @ObservationIgnored var onTrackStarted: (@MainActor (Track) -> Void)?
+    @ObservationIgnored var onMeaningfulPlay: (@MainActor (Track) -> Void)?
 
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private let sessionAudioCache = SessionAudioCache()
@@ -676,6 +677,7 @@ final class AudioPlaybackManager {
         /// Песня YouTube звуком с сервера: в историю сервера её не пишем.
         let isRemoteYouTube: Bool
         var listenedSeconds: Double = 0
+        var recordedForRecommendations = false
         var lastPosition: Double
     }
 
@@ -694,6 +696,14 @@ final class AudioPlaybackManager {
         // Перемотка вперёд не считается прослушиванием: учитываем только обычный ход времени.
         if isPlaying && delta > 0 && delta < Self.progressIntervalSeconds * 4 {
             session.listenedSeconds += delta
+        }
+        let threshold = session.durationSeconds > 0
+            ? min(Self.historyMinimumSeconds, session.durationSeconds / 2)
+            : Self.historyMinimumSeconds
+        if !session.recordedForRecommendations, session.listenedSeconds >= threshold,
+           let track = currentTrack {
+            session.recordedForRecommendations = true
+            onMeaningfulPlay?(track)
         }
         session.lastPosition = position
         listening = session

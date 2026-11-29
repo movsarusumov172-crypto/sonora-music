@@ -7,6 +7,15 @@ struct ListeningProfile: Codable, Equatable, Sendable {
     private(set) var categoryPlays: [String: Int] = [:]
     /// Прослушивания по языку (`MusicLanguage.rawValue`) — из любых источников.
     private(set) var languagePlays: [String: Int] = [:]
+    /// Необязательное поле позволяет читать профиль, сохранённый старой версией.
+    private(set) var listenedTracks: [Track]?
+
+    mutating func recordListened(_ track: Track) {
+        var recent = listenedTracks ?? []
+        recent.removeAll { $0.id == track.id }
+        recent.insert(track, at: 0)
+        listenedTracks = Array(recent.prefix(100))
+    }
 
     /// Прослушивание из подборки весит больше, чем просто совпадение языка:
     /// подборка знает и язык, и настроение.
@@ -63,6 +72,11 @@ final class ListeningProfileStore {
     func recordLibraryPlay(_ track: Track) {
         let language = MusicLanguage.detect(title: track.title, artist: track.artist)
         profile.recordPlay(categoryID: nil, language: language)
+        save()
+    }
+
+    func recordListened(_ track: Track) {
+        profile.recordListened(track)
         save()
     }
 

@@ -26,6 +26,7 @@ let package = Package(
                 "Services/SearchHistoryStore.swift",
                 "Services/DiscoverStore.swift",
                 "Services/ListeningProfileStore.swift",
+                "Services/PersonalRecommendations.swift",
                 "Features/Home/YouTubeQuickSearch.swift",
                 "Features/Search/SearchViewModel.swift",
             ]
