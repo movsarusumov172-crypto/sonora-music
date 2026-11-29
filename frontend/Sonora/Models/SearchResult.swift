@@ -61,17 +61,17 @@ struct SearchResult: Codable, Hashable, Identifiable, Sendable {
     let availableLocally: Bool
     let canImport: Bool
     /// Человекочитаемый источник: «YouTube», «Медиатека», «MusicBrainz».
-    let sourceLabel: String? = nil
+    let sourceLabel: String?
     /// Категория поиска, давшая результат: `library`, `wide`, `music`, `catalog`.
-    let searchCategory: String? = nil
+    let searchCategory: String?
     /// Оригинальное название канала YouTube.
-    let channel: String? = nil
+    let channel: String?
     /// Дата публикации на YouTube.
-    let publishedAt: String? = nil
+    let publishedAt: String?
     /// Название релиза — для записей каталога.
-    let album: String? = nil
+    let album: String?
     /// Год релиза — для записей каталога.
-    let releaseYear: Int? = nil
+    let releaseYear: Int?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -112,5 +112,42 @@ struct SearchResult: Codable, Hashable, Identifiable, Sendable {
 enum ImportKey {
     static func make(source: String, sourceID: String) -> String {
         "\(source):\(sourceID)"
+    }
+}
+
+extension SearchResult {
+    /// Результат без дополнительных сведений об источнике: медиатека, превью, тесты.
+    init(
+        id: String,
+        title: String,
+        artist: String,
+        durationSeconds: Double?,
+        artworkURL: String?,
+        source: String,
+        sourceID: String,
+        sourceURL: String?,
+        trackID: UUID?,
+        availableLocally: Bool,
+        canImport: Bool
+    ) {
+        self.init(
+            id: id,
+            title: title,
+            artist: artist,
+            durationSeconds: durationSeconds,
+            artworkURL: artworkURL,
+            source: source,
+            sourceID: sourceID,
+            sourceURL: sourceURL,
+            trackID: trackID,
+            availableLocally: availableLocally,
+            canImport: canImport,
+            sourceLabel: nil,
+            searchCategory: nil,
+            channel: nil,
+            publishedAt: nil,
+            album: nil,
+            releaseYear: nil
+        )
     }
 }

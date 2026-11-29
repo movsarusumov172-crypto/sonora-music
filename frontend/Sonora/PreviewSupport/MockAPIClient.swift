@@ -76,13 +76,39 @@ actor MockAPIClient: MusicAPI {
             sourceURL: nil,
             trackID: nil,
             availableLocally: false,
-            canImport: false
+            canImport: false,
+            sourceLabel: "YouTube",
+            searchCategory: "wide",
+            channel: "Внешний исполнитель",
+            publishedAt: nil,
+            album: nil,
+            releaseYear: nil
+        )
+        let catalogEntry = SearchResult(
+            id: "mock-musicbrainz-\(query)",
+            title: "\(query) (запись каталога)",
+            artist: "Исполнитель каталога",
+            durationSeconds: 202,
+            artworkURL: nil,
+            source: "musicbrainz",
+            sourceID: "mock-musicbrainz-\(query)",
+            sourceURL: nil,
+            trackID: nil,
+            availableLocally: false,
+            canImport: false,
+            sourceLabel: "MusicBrainz",
+            searchCategory: "catalog",
+            channel: "Исполнитель каталога",
+            publishedAt: nil,
+            album: "Демо-релиз",
+            releaseYear: 2024
         )
         let results: [SearchResult]
         switch source {
         case .library: results = matches
         case .youtube: results = [external]
-        case .all: results = matches + [external]
+        case .all: results = matches + [external] + [catalogEntry]
+        case .musicbrainz: results = [catalogEntry]
         }
         return Self.page(results, limit: limit, offset: offset)
     }
