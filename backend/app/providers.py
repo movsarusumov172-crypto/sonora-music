@@ -17,7 +17,19 @@ REQUEST_TIMEOUT_SECONDS = 10.0
 #: YouTube отдаёт до 50 результатов за один вызов search.list.
 MAX_RESULTS_PER_REQUEST = 50
 MAX_PLAYLIST_ITEMS = 200
+MIN_MUSIC_DURATION_SECONDS = 60
 _DURATION_PATTERN = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+_SHORTS_TITLE = re.compile(r"(?<!\w)(?:#shorts?\b|shorts\b|шортс\b)", re.IGNORECASE)
+_SHORTS_TAG = re.compile(r"(?<!\w)#(?:shorts?|shortsvideo)\b", re.IGNORECASE)
+
+
+def is_music_video(snippet: dict, duration: float | None) -> bool:
+    """Исключает короткие записи и ролики с явной маркировкой Shorts."""
+    if duration is None or duration < MIN_MUSIC_DURATION_SECONDS:
+        return False
+    title = str(snippet.get("title") or "")
+    description = str(snippet.get("description") or "")
+    return not (_SHORTS_TITLE.search(title) or _SHORTS_TAG.search(description))
 
 
 class SearchProvider(ABC):
@@ -113,6 +125,8 @@ class YouTubeProvider(SearchProvider):
             duration = parse_iso_duration(
                 details.get("contentDetails", {}).get("duration", "")
             )
+            if not is_music_video(video_snippet, duration):
+                continue
             result = youtube_item(video_id, video_snippet, duration)
             result["id"] = f"youtube:{playlist_id}:{position}:{video_id}"
             items.append(result)
@@ -125,7 +139,7 @@ class YouTubeProvider(SearchProvider):
             "channel": html.unescape(playlist_snippet.get("channelTitle", "")),
             "artwork_url": artwork.get("url"),
             "total_count": item_count,
-            "truncated": item_count > len(items),
+            "truncated": item_count > len(playlist_items),
             "items": items,
         }
 
@@ -182,7 +196,7 @@ class YouTubeProvider(SearchProvider):
                     if not token:
                         break
                     params["pageToken"] = token
-                page = videos[offset : offset + limit]
+                page = videos[offset : offset + MAX_RESULTS_PER_REQUEST]
                 durations = self._fetch_durations(client, page)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
             raise HTTPException(503, "Не удалось получить результаты YouTube") from error
@@ -195,8 +209,9 @@ class YouTubeProvider(SearchProvider):
                 category=category,
             )
             for video in page
+            if is_music_video(video["snippet"], durations.get(video["id"]["videoId"]))
         ]
-        return items, total
+        return items[:limit], total
 
     def _fetch_durations(self, client: httpx.Client, videos: list[dict]) -> dict[str, float]:
         """Длительности видео одним запросом: 1 единица квоты на 50 видео."""

@@ -127,11 +127,14 @@ class FakeClient:
                     "pageInfo": {"totalResults": len(FakeClient.search_items)},
                 }
             )
+        video_ids = [item["id"]["videoId"] for item in FakeClient.search_items]
+        durations = {video_id: "PT3M" for video_id in video_ids}
+        durations.update(FakeClient.durations)
         return FakeResponse(
             {
                 "items": [
                     {"id": key, "contentDetails": {"duration": value}}
-                    for key, value in FakeClient.durations.items()
+                    for key, value in durations.items()
                 ]
             }
         )
@@ -224,6 +227,17 @@ def test_duration_is_filled(fake_youtube):
     items, _ = providers.YouTubeProvider().search("песня", 5, 0)
 
     assert items[0]["duration_seconds"] == 200.0
+
+
+def test_search_excludes_short_clips_and_explicit_shorts(fake_youtube):
+    fake_youtube.search_items = [
+        {"id": {"videoId": "short"}, "snippet": snippet("Песня")},
+        {"id": {"videoId": "tagged"}, "snippet": snippet("Песня #shorts")},
+        {"id": {"videoId": "long"}, "snippet": snippet("Полная песня")},
+    ]
+    fake_youtube.durations = {"short": "PT59S", "tagged": "PT2M", "long": "PT1M"}
+    items, _ = providers.YouTubeProvider().search("песня", 10, 0)
+    assert [item["source_id"] for item in items] == ["long"]
 
 
 def test_no_copyright_inference_in_result(fake_youtube):

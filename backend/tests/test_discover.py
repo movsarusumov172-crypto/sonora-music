@@ -118,10 +118,12 @@ def test_select_songs_keeps_only_videos_with_known_short_duration():
     videos = [
         {"id": {"videoId": "song"}, "snippet": {"title": "Song", "channelTitle": "A"}},
         {"id": {"videoId": "short"}, "snippet": {"title": "Short", "channelTitle": "B"}},
+        {"id": {"videoId": "under"}, "snippet": {"title": "Quick", "channelTitle": "B"}},
+        {"id": {"videoId": "shorts"}, "snippet": {"title": "Song #shorts", "channelTitle": "B"}},
         {"id": {"videoId": "mix"}, "snippet": {"title": "Mix", "channelTitle": "C"}},
         {"id": {"videoId": "gone"}, "snippet": {"title": "Gone", "channelTitle": "D"}},
     ]
-    durations = {"song": 200.0, "short": 60.0, "mix": 3600.0}
+    durations = {"song": 200.0, "short": 60.0, "under": 59.0, "shorts": 120.0, "mix": 3600.0}
 
     songs = discover.select_songs(videos, durations)
 

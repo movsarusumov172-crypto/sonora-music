@@ -18,7 +18,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.config import settings
-from app.providers import parse_iso_duration, youtube_item
+from app.providers import is_music_video, parse_iso_duration, youtube_item
 from app.search_intent import CATEGORY_MUSIC
 
 YOUTUBE_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
@@ -186,7 +186,7 @@ def select_songs(videos: list[dict], durations: dict[str, float]) -> list[dict]:
     for video in videos:
         video_id = video["id"]["videoId"]
         duration = durations.get(video_id)
-        if duration is None or duration > MAX_SONG_DURATION_SECONDS:
+        if not is_music_video(video["snippet"], duration) or duration > MAX_SONG_DURATION_SECONDS:
             continue
         items.append(youtube_item(video_id, video["snippet"], duration, category=CATEGORY_MUSIC))
     return items
