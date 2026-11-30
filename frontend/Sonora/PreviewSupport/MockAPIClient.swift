@@ -126,6 +126,29 @@ actor MockAPIClient: MusicAPI {
 
     func resolveDeezerLink(_ url: String) async throws -> String { "123" }
 
+    // Аккаунт YouTube Music в Preview не подключается: главная показывает приглашение.
+    func youtubeMusicAccount() async throws -> YouTubeMusicAccount {
+        YouTubeMusicAccount(connected: false)
+    }
+
+    func connectYouTubeMusic(cookie: String) async throws -> YouTubeMusicAccount {
+        throw APIError.server(
+            status: 422,
+            code: "invalid_input",
+            message: "В режиме разработки YouTube Music не подключается"
+        )
+    }
+
+    func disconnectYouTubeMusic() async throws {}
+
+    func youtubeMusicHome(refresh: Bool) async throws -> YouTubeMusicHome {
+        throw APIError.server(status: 409, code: "conflict", message: "YouTube Music не подключён")
+    }
+
+    func youtubeMusicPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await youtubePlaylist(id: id)
+    }
+
     func youtubePlaylist(id: String) async throws -> YouTubePlaylist {
         return YouTubePlaylist(
             id: id,

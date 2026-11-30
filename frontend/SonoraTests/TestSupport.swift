@@ -123,6 +123,40 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
         throw Self.unexpected("youtubePlaylist")
     }
 
+    var onYouTubeMusicAccount: () async throws -> YouTubeMusicAccount = {
+        YouTubeMusicAccount(connected: false)
+    }
+    var onConnectYouTubeMusic: (String) async throws -> YouTubeMusicAccount = { _ in
+        throw TestMusicAPI.unexpected("connectYouTubeMusic")
+    }
+    var onYouTubeMusicHome: (Bool) async throws -> YouTubeMusicHome = { _ in
+        throw TestMusicAPI.unexpected("youtubeMusicHome")
+    }
+    var onYouTubeMusicPlaylist: (String) async throws -> YouTubePlaylist = { _ in
+        throw TestMusicAPI.unexpected("youtubeMusicPlaylist")
+    }
+    private(set) var youtubeMusicDisconnects = 0
+
+    func youtubeMusicAccount() async throws -> YouTubeMusicAccount {
+        try await onYouTubeMusicAccount()
+    }
+
+    func connectYouTubeMusic(cookie: String) async throws -> YouTubeMusicAccount {
+        try await onConnectYouTubeMusic(cookie)
+    }
+
+    func disconnectYouTubeMusic() async throws {
+        youtubeMusicDisconnects += 1
+    }
+
+    func youtubeMusicHome(refresh: Bool) async throws -> YouTubeMusicHome {
+        try await onYouTubeMusicHome(refresh)
+    }
+
+    func youtubeMusicPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await onYouTubeMusicPlaylist(id)
+    }
+
     func tracks(limit: Int, offset: Int) async throws -> Page<Track> {
         try await onTracks(limit, offset)
     }

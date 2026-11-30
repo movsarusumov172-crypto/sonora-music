@@ -19,6 +19,9 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 connectionSection
+                if settings.isConfigured {
+                    YouTubeMusicSettingsSection()
+                }
                 Section {
                     Toggle(
                         "Продолжать с места после запуска",

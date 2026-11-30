@@ -25,6 +25,8 @@ final class AppDependencies {
     let personalRecommendations: PersonalRecommendations
     /// Поиск песни на YouTube с главной — по кнопке-лупе.
     let quickSearch: YouTubeQuickSearchModel
+    /// Главная: полки и миксы из личного аккаунта YouTube Music.
+    let youtubeMusic: YouTubeMusicHomeStore
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
     let storageWarning: String?
     /// Контейнер SwiftData живёт столько же, сколько его `mainContext` в офлайн-хранилище.
@@ -37,6 +39,7 @@ final class AppDependencies {
         let offlineDirectory: URL
         let listeningProfile: URL
         let discoverSnapshot: URL
+        let youtubeMusicSnapshot: URL
     }
 
     private init(api: MusicAPI, settings: SettingsStore, storeInMemory: Bool) {
@@ -78,6 +81,10 @@ final class AppDependencies {
             snapshotURL: storeInMemory ? nil : locations.discoverSnapshot
         )
         quickSearch = YouTubeQuickSearchModel(api: api)
+        youtubeMusic = YouTubeMusicHomeStore(
+            api: api,
+            snapshotURL: storeInMemory ? nil : locations.youtubeMusicSnapshot
+        )
         // В режиме разработки профиль не сохраняется, чтобы не смешиваться с настоящим.
         listeningProfile = ListeningProfileStore(
             fileURL: storeInMemory ? nil : locations.listeningProfile
@@ -143,6 +150,7 @@ final class AppDependencies {
         network.start()
         library.loadCachedSnapshot()
         discover.loadCachedSnapshot()
+        youtubeMusic.loadCachedSnapshot()
         if settings.restorePlaybackOnLaunch {
             playback.restoreLocalSession()
         }
@@ -164,7 +172,11 @@ final class AppDependencies {
         async let historyRefresh: Void = history.refresh()
         async let recommendationsRefresh: Void = home.loadRecommendations()
         async let discoverRefresh: Void = discover.load()
-        _ = await (libraryRefresh, historyRefresh, recommendationsRefresh, discoverRefresh)
+        async let youtubeMusicRefresh: Void = youtubeMusic.load()
+        _ = await (
+            libraryRefresh, historyRefresh, recommendationsRefresh, discoverRefresh,
+            youtubeMusicRefresh
+        )
         await personalRecommendations.refresh(
             listened: listeningProfile.profile.listenedTracks ?? [],
             serverHistory: history.recentTracks
@@ -178,6 +190,8 @@ final class AppDependencies {
     /// Адрес или токен поменялись: старые данные чужого сервера больше не нужны.
     func serverDidChange() async {
         library.removeCachedSnapshot()
+        // У другого сервера свой аккаунт YouTube Music: старая главная не его.
+        youtubeMusic.removeCachedSnapshot()
         history.markStale()
         await refreshAll()
     }
@@ -186,6 +200,7 @@ final class AppDependencies {
         try await artworkCache.removeAll()
         library.removeCachedSnapshot()
         discover.removeCachedSnapshot()
+        youtubeMusic.removeCachedSnapshot()
         URLCache.shared.removeAllCachedResponses()
     }
 
@@ -247,7 +262,8 @@ final class AppDependencies {
             // Офлайн-треки — в Application Support: система не удаляет их при нехватке места.
             offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true),
             listeningProfile: support.appendingPathComponent("listening-profile.json"),
-            discoverSnapshot: caches.appendingPathComponent("discover-snapshot.json")
+            discoverSnapshot: caches.appendingPathComponent("discover-snapshot.json"),
+            youtubeMusicSnapshot: caches.appendingPathComponent("youtube-music-home.json")
         )
     }
 

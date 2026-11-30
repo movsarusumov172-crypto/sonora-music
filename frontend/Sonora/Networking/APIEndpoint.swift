@@ -61,6 +61,10 @@ enum APIPath {
         "youtube/\(videoID)/audio-link"
     }
     static func youtubePlaylist(_ id: String) -> String { "youtube/playlists/\(id)" }
+    static let youtubeMusicAccount = "ytmusic/account"
+    static let youtubeMusicHome = "ytmusic/home"
+
+    static func youtubeMusicPlaylist(_ id: String) -> String { "ytmusic/playlists/\(id)" }
     static func importJob(_ id: UUID) -> String { "imports/\(id.apiString)" }
     static func favorite(_ trackID: UUID) -> String { "favorites/\(trackID.apiString)" }
     static func playlist(_ id: UUID) -> String { "playlists/\(id.apiString)" }

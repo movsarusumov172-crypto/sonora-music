@@ -72,6 +72,33 @@ class YouTubePlaylistOut(BaseModel):
     items: list[SearchResultOut]
 
 
+class YouTubeMusicCookieInput(BaseModel):
+    # Заголовок cookie music.youtube.com: обычно 1–4 КБ.
+    cookie: str = Field(min_length=20, max_length=16384)
+
+
+class YouTubeMusicAccountOut(BaseModel):
+    connected: bool
+
+
+class YouTubeMusicPlaylistCardOut(BaseModel):
+    playlist_id: str
+    title: str
+    subtitle: str | None
+    artwork_url: str | None
+
+
+class YouTubeMusicShelfOut(BaseModel):
+    id: str
+    title: str
+    songs: list[SearchResultOut]
+    playlists: list[YouTubeMusicPlaylistCardOut]
+
+
+class YouTubeMusicHomeOut(BaseModel):
+    shelves: list[YouTubeMusicShelfOut]
+
+
 class PlaylistInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 

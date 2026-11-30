@@ -51,21 +51,7 @@ struct MiniPlayerRow: View {
 
     var body: some View {
         HStack(spacing: Spacing.small) {
-            ArtworkView(track: track, pointSize: artworkSide)
-                .frame(width: artworkSide, height: artworkSide)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(track.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(track.artist)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Открывает плеер")
-            .accessibilityAddTraits(.isButton)
+            SwipeableTrackInfo(track: track, artworkSide: artworkSide)
 
             PlayPauseButton()
             Button {
@@ -79,6 +65,105 @@ struct MiniPlayerRow: View {
             .accessibilityLabel("Следующий трек")
         }
         .foregroundStyle(.primary)
+    }
+}
+
+/// Обложка и название в мини-плеере. Свайп влево — следующая песня, вправо — предыдущая,
+/// как листание в Spotify и Apple Music.
+private struct SwipeableTrackInfo: View {
+    let track: Track
+    let artworkSide: CGFloat
+
+    /// Сколько нужно протянуть пальцем, чтобы песня переключилась.
+    static let skipDistance: CGFloat = 60
+    /// На таком сдвиге надпись почти прозрачна: видно, что песня уходит.
+    static let fadeDistance: CGFloat = 160
+    static let minimumOpacity = 0.35
+
+    @Environment(AudioPlaybackManager.self) private var playback
+    @State private var dragOffset: CGFloat = 0
+    /// С какой стороны въезжает новая песня: при свайпе влево — справа.
+    @State private var arrivalEdge: Edge = .trailing
+
+    var body: some View {
+        content
+            .id(track.id)
+            .transition(.push(from: arrivalEdge))
+            .offset(x: dragOffset)
+            .opacity(1 - min(abs(dragOffset) / Self.fadeDistance, 1 - Self.minimumOpacity))
+            .animation(.sonoraSpring, value: track.id)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(swipeGesture)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Открывает плеер. Смахните, чтобы переключить песню")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Следующая песня") { playback.skipToNext() }
+            .accessibilityAction(named: "Предыдущая песня") { playback.goToPreviousTrack() }
+    }
+
+    private var content: some View {
+        HStack(spacing: Spacing.small) {
+            ArtworkView(track: track, pointSize: artworkSide)
+                .frame(width: artworkSide, height: artworkSide)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(track.artist)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                // Вертикальный жест — это «открыть плеер», его не перехватываем.
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                dragOffset = value.translation.width
+            }
+            .onEnded { value in
+                switch Self.swipeDirection(of: value) {
+                case .toNext:
+                    arrivalEdge = .trailing
+                    if playback.queue.hasNext {
+                        playback.skipToNext()
+                    }
+                case .toPrevious:
+                    arrivalEdge = .leading
+                    playback.goToPreviousTrack()
+                case nil:
+                    break
+                }
+                withAnimation(.sonoraSpring) {
+                    dragOffset = 0
+                }
+            }
+    }
+
+    private enum SwipeDirection {
+        case toNext
+        case toPrevious
+    }
+
+    /// Песня переключается, если протянули достаточно далеко или смахнули быстро.
+    private static func swipeDirection(of value: DragGesture.Value) -> SwipeDirection? {
+        let distance = value.translation.width
+        guard abs(distance) > abs(value.translation.height) else { return nil }
+        let predicted = value.predictedEndTranslation.width
+        let flickDistance = skipDistance * 2
+        if distance < -skipDistance || predicted < -flickDistance {
+            return .toNext
+        }
+        if distance > skipDistance || predicted > flickDistance {
+            return .toPrevious
+        }
+        return nil
     }
 }
 

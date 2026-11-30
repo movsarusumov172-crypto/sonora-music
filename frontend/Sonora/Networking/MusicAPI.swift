@@ -55,6 +55,16 @@ protocol MusicAPI: Sendable {
     func recordHistory(trackID: UUID, positionSeconds: Double, completed: Bool) async throws
     func recommendations(limit: Int, offset: Int) async throws -> Page<Track>
 
+    /// Личный аккаунт YouTube Music, подключённый к серверу.
+    func youtubeMusicAccount() async throws -> YouTubeMusicAccount
+    /// Подключает аккаунт по cookie music.youtube.com; сервер сначала проверяет его.
+    func connectYouTubeMusic(cookie: String) async throws -> YouTubeMusicAccount
+    func disconnectYouTubeMusic() async throws
+    /// Главная YouTube Music; `refresh` — мимо кеша сервера (30 минут).
+    func youtubeMusicHome(refresh: Bool) async throws -> YouTubeMusicHome
+    /// Песни микса или плейлиста YouTube Music.
+    func youtubeMusicPlaylist(id: String) async throws -> YouTubePlaylist
+
     /// Подборки YouTube для главной (`GET /discover/categories`).
     func discoverCategories() async throws -> Page<DiscoverCategory>
     func discoverItems(

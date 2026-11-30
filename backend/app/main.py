@@ -28,6 +28,7 @@ from app import (
     sharing,
     spotify_embed,
     youtube_audio,
+    ytmusic_account,
 )
 from app.config import settings
 from app.database import get_db
@@ -55,6 +56,7 @@ from app.storage_lock import serialize_storage
 
 app = FastAPI(title="Personal Music API", version="0.1.0")
 app.include_router(sharing.router)
+app.include_router(ytmusic_account.router)
 app.mount(
     sharing.WEB_ASSETS_PREFIX.rstrip("/"),
     StaticFiles(directory=sharing.WEB_ASSETS_DIR),

@@ -78,6 +78,33 @@ final class APIClient: MusicAPI {
         try await fetch(APIEndpoint(method: .get, path: APIPath.youtubePlaylist(id)))
     }
 
+    // MARK: - YouTube Music
+
+    func youtubeMusicAccount() async throws -> YouTubeMusicAccount {
+        try await fetch(APIEndpoint(method: .get, path: APIPath.youtubeMusicAccount))
+    }
+
+    func connectYouTubeMusic(cookie: String) async throws -> YouTubeMusicAccount {
+        let body = YouTubeMusicCookieBody(cookie: cookie)
+        return try await fetch(.json(.put, APIPath.youtubeMusicAccount, body: body))
+    }
+
+    func disconnectYouTubeMusic() async throws {
+        _ = try await perform(APIEndpoint(method: .delete, path: APIPath.youtubeMusicAccount))
+    }
+
+    func youtubeMusicHome(refresh: Bool) async throws -> YouTubeMusicHome {
+        var endpoint = APIEndpoint(method: .get, path: APIPath.youtubeMusicHome)
+        if refresh {
+            endpoint.queryItems = [URLQueryItem(name: "refresh", value: "true")]
+        }
+        return try await fetch(endpoint)
+    }
+
+    func youtubeMusicPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await fetch(APIEndpoint(method: .get, path: APIPath.youtubeMusicPlaylist(id)))
+    }
+
     func spotifyPlaylist(id: String) async throws -> YouTubePlaylist {
         try await fetch(APIEndpoint(method: .get, path: "spotify/playlists/\(id)"))
     }

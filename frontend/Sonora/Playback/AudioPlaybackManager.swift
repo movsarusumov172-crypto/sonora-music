@@ -178,6 +178,12 @@ final class AudioPlaybackManager {
             seek(to: 0)
             return
         }
+        goToPreviousTrack()
+    }
+
+    /// Предыдущая песня очереди, даже если текущая играет давно. Нужна свайпу в мини-плеере:
+    /// там человек листает песни, а не перематывает текущую в начало.
+    func goToPreviousTrack() {
         let indexBefore = queue.currentIndex
         _ = queue.goBack()
         guard queue.currentIndex != indexBefore else {

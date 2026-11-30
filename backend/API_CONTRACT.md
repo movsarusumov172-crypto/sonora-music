@@ -97,6 +97,13 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 - `POST /youtube/audio/prefetch` `{"video_ids": [...]}` (up to 50) resolves audio URLs in the background (3 at a time) for songs the user is likely to open: the first tiles of home shelves, the first search results and the next songs of the queue. A prefetched song starts in about 1–2 s, otherwise resolving takes about 5–7 s.
 - This path separates audio from YouTube video, which YouTube's API policies prohibit; it exists at the owner's explicit request for a private single-user server.
 
+## Personal YouTube Music account
+
+- Each server copy can connect one YouTube Music account. `PUT /ytmusic/account {"cookie"}` takes the `cookie` header of music.youtube.com, checks it against YouTube Music and stores browser headers in `STORAGE_DIR/secrets/ytmusic-browser.json` (mode 600). The cookie is never logged or echoed. `GET` reports `{connected}`, `DELETE` removes the file.
+- OAuth device login is not offered: YouTube Music answered HTTP 400 to every call made with such a token (checked 2026-11-30).
+- `GET /ytmusic/home` returns the account's home shelves. Each shelf has `songs` (SearchResult, `duration_seconds` null) and `playlists` (mixes and playlists as `{playlist_id, title, subtitle, artwork_url}`). Albums and artists are left out. The response is cached for 30 minutes; `refresh=true` reloads it. Without an account: 409; YouTube Music failure: 502.
+- `GET /ytmusic/playlists/{playlist_id}` returns the songs of a mix or playlist as YouTubePlaylistOut, items playable through `/youtube/{video_id}/audio-link`. A mix that does not open as a playlist falls back to the radio queue (up to 100 songs).
+
 ## Shared playlists (web page for friends)
 
 - `POST /playlists/{id}/share` (bearer) enables a public link and returns `{"url": "<PUBLIC_BASE_URL>/share/<token>"}`. It is idempotent. `Playlist.share_url` carries the same link, or null while the playlist is not shared. Without an HTTPS `PUBLIC_BASE_URL` the call returns 503.

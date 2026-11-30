@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Главная: продолжить прослушивание, полки из истории и медиатеки, рекомендации, плейлисты.
+/// Главная. С подключённым YouTube Music — только полки и миксы из аккаунта;
+/// без него — полки из истории и медиатеки, подборки и приглашение подключить аккаунт.
 struct HomeView: View {
     let onOpenSettings: () -> Void
 
@@ -11,6 +12,7 @@ struct HomeView: View {
     @Environment(DiscoverStore.self) private var discover
     @Environment(PersonalRecommendations.self) private var personalRecommendations
     @Environment(YouTubeQuickSearchModel.self) private var quickSearch
+    @Environment(YouTubeMusicHomeStore.self) private var youtubeMusic
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.appDependencies) private var dependencies
     @State private var isQuickSearchPresented = false
@@ -51,33 +53,49 @@ struct HomeView: View {
                 if playback.currentTrack != nil && !playback.isPlaying {
                     ContinueListeningCard()
                 }
-                // Подборки YouTube: порядок задаёт профиль прослушиваний.
-                DiscoverShelvesView()
-                shelf("Недавно прослушанные", tracks: history.recentTracks)
-                shelf("Любимые песни", tracks: library.favoriteTracks)
-                shelf("Недавно добавленные", tracks: library.recentlyAdded)
-                shelf("Часто слушаете", tracks: history.frequentTracks)
-                shelf("Для вас", tracks: home.recommendations)
-                if !library.playlists.isEmpty {
-                    PlaylistShelf(playlists: library.playlists)
-                }
-                sectionErrors
-                if library.loadState == .loaded && library.tracks.isEmpty {
-                    emptyLibraryView
+                if youtubeMusic.account == .connected {
+                    YouTubeMusicHomeSection()
+                } else {
+                    if youtubeMusic.account == .disconnected {
+                        ConnectYouTubeMusicCard(onOpenSettings: onOpenSettings)
+                    }
+                    serverSections
                 }
             }
             .padding(.vertical, Spacing.medium)
         }
         .refreshable {
+            // Свайп вниз — мимо кеша сервера: свежая главная YouTube Music.
+            await youtubeMusic.load(refresh: true)
             await dependencies?.refreshAll()
         }
         .task {
             await history.refreshIfStale()
         }
         .overlay {
-            if library.loadState == .loading && library.tracks.isEmpty {
+            let showsLibrary = youtubeMusic.account != .connected
+            if showsLibrary && library.loadState == .loading && library.tracks.isEmpty {
                 ProgressView("Загружаем медиатеку")
             }
+        }
+    }
+
+    /// Главная без YouTube Music: подборки, история, медиатека и рекомендации сервера.
+    @ViewBuilder
+    private var serverSections: some View {
+        // Подборки YouTube: порядок задаёт профиль прослушиваний.
+        DiscoverShelvesView()
+        shelf("Недавно прослушанные", tracks: history.recentTracks)
+        shelf("Любимые песни", tracks: library.favoriteTracks)
+        shelf("Недавно добавленные", tracks: library.recentlyAdded)
+        shelf("Часто слушаете", tracks: history.frequentTracks)
+        shelf("Для вас", tracks: home.recommendations)
+        if !library.playlists.isEmpty {
+            PlaylistShelf(playlists: library.playlists)
+        }
+        sectionErrors
+        if library.loadState == .loaded && library.tracks.isEmpty {
+            emptyLibraryView
         }
     }
 
@@ -134,6 +152,30 @@ struct HomeView: View {
 
     private func refresh() {
         Task { await dependencies?.refreshAll() }
+    }
+}
+
+/// Приглашение подключить YouTube Music: тогда главная станет как в YouTube Music.
+private struct ConnectYouTubeMusicCard: View {
+    let onOpenSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            Label("Подключите YouTube Music", systemImage: "music.note.house")
+                .font(.headline)
+            Text("Главная покажет ваши миксы и рекомендации из аккаунта YouTube Music.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button("Открыть настройки", action: onOpenSettings)
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.medium)
+        .background(
+            HierarchicalShapeStyle.quaternary.opacity(0.5),
+            in: RoundedRectangle(cornerRadius: CornerRadius.large)
+        )
+        .padding(.horizontal, Spacing.medium)
     }
 }
 
