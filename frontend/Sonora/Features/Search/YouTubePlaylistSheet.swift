@@ -97,6 +97,16 @@ struct YouTubePlaylistSheet: View {
                         playlistRow(item)
                     }
                     .buttonStyle(.plain)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if item.canImport || item.availableLocally {
+                            Button {
+                                downloads.download(item)
+                            } label: {
+                                Label("На телефон", systemImage: "arrow.down.circle")
+                            }
+                            .tint(.blue)
+                        }
+                    }
                 }
                 if playlist.truncated {
                     Text("Показаны первые \(playlist.items.count) из \(playlist.totalCount) видео.")

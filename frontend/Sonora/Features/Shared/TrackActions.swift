@@ -90,6 +90,7 @@ private struct TrackActionsModifier: ViewModifier {
     /// Свайп влево по строке списка: «Удалить» у края и рядом «В плейлист».
     let showsSwipeActions: Bool
 
+    @Environment(OfflineStorageManager.self) private var offline
     @State private var isAddingToPlaylist = false
     @State private var isConfirmingDelete = false
 
@@ -102,6 +103,16 @@ private struct TrackActionsModifier: ViewModifier {
                     onDelete: { isConfirmingDelete = true },
                     onRemoveFromPlaylist: onRemoveFromPlaylist
                 )
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                if !offline.isSaved(track.id) {
+                    Button {
+                        offline.download(track)
+                    } label: {
+                        Label("На телефон", systemImage: "arrow.down.circle")
+                    }
+                    .tint(.blue)
+                }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 if showsSwipeActions {

@@ -8,6 +8,7 @@ struct SearchResultRow: View {
     /// Соседние песни YouTube: в плеере их можно листать.
     var queue: [SearchResult] = []
 
+    @Environment(PhoneDownloadService.self) private var downloads
     @Environment(ImportService.self) private var imports
     @Environment(LibraryStore.self) private var library
     @Environment(SearchViewModel.self) private var search
@@ -24,6 +25,16 @@ struct SearchResultRow: View {
         // Плеер YouTube висит на общем контейнере: когда сервер закончит импорт, строка
         // сменит вид, но открытый плеер при этом не закроется.
         rowBody
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if result.availableLocally || result.canImport {
+                    Button {
+                        downloads.download(result)
+                    } label: {
+                        Label("На телефон", systemImage: "arrow.down.circle")
+                    }
+                    .tint(.blue)
+                }
+            }
             .fullScreenCover(isPresented: $isYouTubePlayerPresented) {
                 YouTubePlayerSheet(result: result, in: queue)
             }
