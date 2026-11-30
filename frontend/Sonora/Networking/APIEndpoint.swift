@@ -66,6 +66,7 @@ enum APIPath {
     static func playlist(_ id: UUID) -> String { "playlists/\(id.apiString)" }
     static func playlistTracks(_ id: UUID) -> String { "playlists/\(id.apiString)/tracks" }
     static func playlistOrder(_ id: UUID) -> String { "playlists/\(id.apiString)/tracks/order" }
+    static func playlistShare(_ id: UUID) -> String { "playlists/\(id.apiString)/share" }
 
     static func playlistTrack(_ playlistID: UUID, trackID: UUID) -> String {
         "playlists/\(playlistID.apiString)/tracks/\(trackID.apiString)"

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    >
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#141016">
+    <title>$title · $app_name</title>
+    <meta name="description" content="$description">
+    <meta property="og:type" content="music.playlist">
+    <meta property="og:site_name" content="$app_name">
+    <meta property="og:title" content="$title">
+    <meta property="og:description" content="$description">
+    $image_meta
+    <link rel="stylesheet" href="../web/share.css">
+    <script type="module" src="../web/share.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <span class="brand">$app_name</span>
+    </header>
+
+    <main class="playlist-page">
+      <section class="playlist-hero">
+        <div id="playlist-cover" class="playlist-cover"></div>
+        <div class="playlist-info">
+          <p class="playlist-kind">Плейлист</p>
+          <h1 id="playlist-name" class="playlist-name">$title</h1>
+          <p id="playlist-summary" class="playlist-summary">$description</p>
+          <button id="play-all" class="play-all" type="button" disabled>
+            <svg class="icon icon-filled" aria-hidden="true">
+              <use href="../web/icons.svg#play"></use>
+            </svg>
+            Слушать
+          </button>
+        </div>
+      </section>
+
+      <p id="playlist-status" class="playlist-status" role="status"></p>
+
+      <ol id="track-list" class="track-list" aria-label="Песни плейлиста"></ol>
+    </main>
+
+    <section id="player" class="player" aria-label="Плеер" hidden>
+      <input
+        id="player-seek"
+        class="player-seek"
+        type="range"
+        min="0"
+        max="0"
+        step="1"
+        value="0"
+        aria-label="Перемотка"
+      >
+      <div class="player-bar">
+        <div id="player-artwork" class="player-artwork"></div>
+        <div class="player-track">
+          <p id="player-title" class="player-title"></p>
+          <p id="player-artist" class="player-artist"></p>
+        </div>
+        <p class="player-time">
+          <span id="player-elapsed">0:00</span>
+          /
+          <span id="player-duration">0:00</span>
+        </p>
+        <div class="player-controls">
+          <button
+            id="player-previous"
+            class="icon-button"
+            type="button"
+            aria-label="Предыдущая песня"
+          >
+            <svg class="icon icon-filled" aria-hidden="true">
+              <use href="../web/icons.svg#skip-back"></use>
+            </svg>
+          </button>
+          <button
+            id="player-toggle"
+            class="icon-button icon-button-primary"
+            type="button"
+            aria-label="Слушать"
+          >
+            <svg class="icon icon-filled" aria-hidden="true">
+              <use id="player-toggle-icon" href="../web/icons.svg#play"></use>
+            </svg>
+          </button>
+          <button
+            id="player-next"
+            class="icon-button"
+            type="button"
+            aria-label="Следующая песня"
+          >
+            <svg class="icon icon-filled" aria-hidden="true">
+              <use href="../web/icons.svg#skip-forward"></use>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <audio id="audio" preload="none"></audio>
+  </body>
+</html>

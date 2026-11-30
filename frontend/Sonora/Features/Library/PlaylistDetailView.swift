@@ -13,6 +13,9 @@ struct PlaylistDetailView: View {
     @State private var isRenaming = false
     @State private var renamedName = ""
     @State private var playlistToDelete: Playlist?
+    @State private var sharedLink: SharedLink?
+    @State private var isCreatingShareLink = false
+    @State private var isConfirmingStopSharing = false
 
     var body: some View {
         List {
@@ -74,6 +77,21 @@ struct PlaylistDetailView: View {
             Button("Отмена", role: .cancel) {}
         }
         .playlistDeletionConfirmation($playlistToDelete, onDeleted: { dismiss() })
+        .sheet(item: $sharedLink) { link in
+            ActivityShareSheet(link: link)
+                .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog(
+            "Закрыть доступ по ссылке?",
+            isPresented: $isConfirmingStopSharing,
+            titleVisibility: .visible
+        ) {
+            Button("Закрыть доступ", role: .destructive) {
+                Task { await library.stopSharing(currentPlaylist) }
+            }
+        } message: {
+            Text("Друзья больше не откроют плейлист по старой ссылке. Новая ссылка будет другой.")
+        }
     }
 
     /// Актуальная версия плейлиста: после переименования имя меняется сразу.
@@ -109,6 +127,19 @@ struct PlaylistDetailView: View {
 
     private var playlistMenu: some View {
         Menu {
+            Button {
+                share()
+            } label: {
+                Label("Поделиться ссылкой", systemImage: "square.and.arrow.up")
+            }
+            .disabled(isCreatingShareLink)
+            if currentPlaylist.shareURL != nil {
+                Button {
+                    isConfirmingStopSharing = true
+                } label: {
+                    Label("Закрыть доступ по ссылке", systemImage: "lock")
+                }
+            }
             Button {
                 renamedName = currentPlaylist.name
                 isRenaming = true
@@ -160,6 +191,17 @@ struct PlaylistDetailView: View {
                 tracks.removeAll { $0.id == track.id }
             } catch {
                 errorMessage = "Не удалось убрать «\(track.title)»: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Ссылку создаёт сервер, поэтому окно «Поделиться» открывается после ответа.
+    private func share() {
+        isCreatingShareLink = true
+        Task {
+            defer { isCreatingShareLink = false }
+            if let url = await library.shareLink(for: currentPlaylist) {
+                sharedLink = SharedLink(url: url)
             }
         }
     }

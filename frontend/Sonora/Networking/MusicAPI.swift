@@ -46,6 +46,10 @@ protocol MusicAPI: Sendable {
     func removeTrack(_ trackID: UUID, fromPlaylist playlistID: UUID) async throws
     /// `trackIDs` — ровно все треки плейлиста, по одному разу, в новом порядке.
     func reorderPlaylist(id: UUID, trackIDs: [UUID]) async throws
+    /// Включает публичную ссылку на плейлист; повторный вызов возвращает ту же ссылку.
+    func sharePlaylist(id: UUID) async throws -> PlaylistShareLink
+    /// Отключает ссылку: открыть плейлист по старому адресу больше нельзя.
+    func stopSharingPlaylist(id: UUID) async throws
 
     func history(limit: Int, offset: Int) async throws -> Page<HistoryEntry>
     func recordHistory(trackID: UUID, positionSeconds: Double, completed: Bool) async throws

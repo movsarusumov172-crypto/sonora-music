@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request,
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue
@@ -18,7 +19,16 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import deezer, discover, musicbrainz, related_artists, search_intent, spotify_embed, youtube_audio
+from app import (
+    deezer,
+    discover,
+    musicbrainz,
+    related_artists,
+    search_intent,
+    sharing,
+    spotify_embed,
+    youtube_audio,
+)
 from app.config import settings
 from app.database import get_db
 from app.direct_import import ImportErrorDetail, validate_url
@@ -44,6 +54,12 @@ from app.signing import signed_url, signed_youtube_audio_url, verify_signature
 from app.storage_lock import serialize_storage
 
 app = FastAPI(title="Personal Music API", version="0.1.0")
+app.include_router(sharing.router)
+app.mount(
+    sharing.WEB_ASSETS_PREFIX.rstrip("/"),
+    StaticFiles(directory=sharing.WEB_ASSETS_DIR),
+    name="web",
+)
 PREFIX = "/api/v1"
 DB = Depends(get_db)
 UPLOAD_FILE = File(...)
@@ -59,7 +75,9 @@ async def authentication(request: Request, call_next):
         (path.startswith(PREFIX + "/tracks/") and path.rsplit("/", 1)[-1] in ("stream", "artwork"))
         or (path.startswith(PREFIX + "/youtube/") and path.endswith("/audio"))
     )
-    if request.url.path == PREFIX + "/health" or is_media:
+    # Страница «Поделиться» открывается у друзей в браузере: доступ даёт секрет в адресе.
+    is_shared = sharing.is_public_path(request.method, path)
+    if request.url.path == PREFIX + "/health" or is_media or is_shared:
         return await call_next(request)
     expected = settings.api_token
     header = request.headers.get("authorization", "")
@@ -338,6 +356,7 @@ def playlist_out(db: Session, playlist: Playlist):
         "artwork_url": None,
         "track_count": count,
         "created_at": utc_time(playlist.created_at),
+        "share_url": sharing.share_url(playlist),
     }
 
 

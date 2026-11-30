@@ -159,6 +159,56 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(store.actionError, "«Трек 1» уже есть в плейлисте «Вечер».")
     }
 
+    func testSharingPlaylistStoresAndClearsLink() async throws {
+        let playlist = Playlist(
+            id: UUID(),
+            name: "Вечер",
+            artworkURL: nil,
+            trackCount: 0,
+            createdAt: TestData.referenceDate
+        )
+        let link = "https://music.example.com/share/abcdefghijklmnopqrstuv"
+        let api = TestMusicAPI()
+        api.onTracks = { _, _ in TestData.page([]) }
+        api.onPlaylists = { _, _ in TestData.page([playlist]) }
+        api.onSharePlaylist = { _ in PlaylistShareLink(url: link) }
+        let store = LibraryStore(api: api, snapshotURL: nil)
+        await store.refresh()
+
+        let url = await store.shareLink(for: playlist)
+
+        XCTAssertEqual(url?.absoluteString, link)
+        XCTAssertEqual(store.playlists.first?.shareURL, link)
+
+        await store.stopSharing(playlist)
+
+        XCTAssertEqual(api.stoppedSharingPlaylistIDs, [playlist.id])
+        XCTAssertNil(store.playlists.first?.shareURL)
+        XCTAssertNil(store.actionError)
+    }
+
+    func testPlaylistDecodesWithAndWithoutShareLink() throws {
+        let shared = """
+        {"id": "6f2c1e2a-1111-4c7a-9c55-2b8f9d0e1a01", "name": "A", "artwork_url": null,
+         "track_count": 0, "created_at": "2026-11-30T10:00:00Z",
+         "share_url": "https://music.example.com/share/abcdefghijklmnopqrstuv"}
+        """
+        let older = """
+        {"id": "6f2c1e2a-1111-4c7a-9c55-2b8f9d0e1a01", "name": "A", "artwork_url": null,
+         "track_count": 0, "created_at": "2026-11-30T10:00:00Z"}
+        """
+        let decoder = JSONCoding.makeDecoder()
+
+        let sharedPlaylist = try decoder.decode(Playlist.self, from: Data(shared.utf8))
+        let olderPlaylist = try decoder.decode(Playlist.self, from: Data(older.utf8))
+
+        XCTAssertEqual(
+            sharedPlaylist.shareURL,
+            "https://music.example.com/share/abcdefghijklmnopqrstuv"
+        )
+        XCTAssertNil(olderPlaylist.shareURL, "сервер без функции «Поделиться» поле не присылает")
+    }
+
     func testRefreshRequestedDuringLoadingRunsAgain() async throws {
         let tracks = TestData.tracks(2)
         let calls = Counter()

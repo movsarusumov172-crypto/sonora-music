@@ -216,6 +216,37 @@ final class LibraryStore {
         try await api.reorderPlaylist(id: playlist.id, trackIDs: trackIDs)
     }
 
+    /// Включает ссылку для друзей и возвращает её; nil — не получилось, причина в `actionError`.
+    func shareLink(for playlist: Playlist) async -> URL? {
+        do {
+            let link = try await api.sharePlaylist(id: playlist.id)
+            guard let url = URL(string: link.url) else {
+                throw APIError.invalidResponse
+            }
+            setShareURL(link.url, of: playlist.id)
+            return url
+        } catch {
+            actionError = "Не удалось получить ссылку на «\(playlist.name)»: "
+                + error.localizedDescription
+            return nil
+        }
+    }
+
+    func stopSharing(_ playlist: Playlist) async {
+        do {
+            try await api.stopSharingPlaylist(id: playlist.id)
+            setShareURL(nil, of: playlist.id)
+        } catch {
+            actionError = "Не удалось закрыть доступ к «\(playlist.name)»: "
+                + error.localizedDescription
+        }
+    }
+
+    private func setShareURL(_ url: String?, of playlistID: UUID) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        playlists[index].shareURL = url
+    }
+
     // MARK: - Треки
 
     /// Удаляет трек с сервера. Возвращает `true`, если удаление прошло.

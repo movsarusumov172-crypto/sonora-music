@@ -236,7 +236,8 @@ actor MockAPIClient: MusicAPI {
             name: name,
             artworkURL: old.artworkURL,
             trackCount: old.trackCount,
-            createdAt: old.createdAt
+            createdAt: old.createdAt,
+            shareURL: old.shareURL
         )
         playlists[index] = renamed
         return renamed
@@ -270,6 +271,20 @@ actor MockAPIClient: MusicAPI {
 
     func reorderPlaylist(id: UUID, trackIDs: [UUID]) async throws {
         playlistTrackIDs[id] = trackIDs
+    }
+
+    func sharePlaylist(id: UUID) async throws -> PlaylistShareLink {
+        guard let index = playlists.firstIndex(where: { $0.id == id }) else {
+            throw APIError.server(status: 404, code: "playlist_not_found", message: nil)
+        }
+        let url = playlists[index].shareURL ?? "https://music.example.com/share/\(id.apiString)"
+        playlists[index].shareURL = url
+        return PlaylistShareLink(url: url)
+    }
+
+    func stopSharingPlaylist(id: UUID) async throws {
+        guard let index = playlists.firstIndex(where: { $0.id == id }) else { return }
+        playlists[index].shareURL = nil
     }
 
     func history(limit: Int, offset: Int) async throws -> Page<HistoryEntry> {
@@ -363,7 +378,8 @@ actor MockAPIClient: MusicAPI {
             name: old.name,
             artworkURL: old.artworkURL,
             trackCount: playlistTrackIDs[playlistID]?.count ?? 0,
-            createdAt: old.createdAt
+            createdAt: old.createdAt,
+            shareURL: old.shareURL
         )
     }
 

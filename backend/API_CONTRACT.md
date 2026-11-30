@@ -45,6 +45,9 @@ All paths relative to `/api/v1`.
 | POST | /playlists/{id}/tracks | PlaylistAdd | 204 |
 | DELETE | /playlists/{id}/tracks/{track_id} | — | 204 |
 | PUT | /playlists/{id}/tracks/order | PlaylistOrder | 204 |
+| POST | /playlists/{id}/share | — | 200 PlaylistShare |
+| DELETE | /playlists/{id}/share | — | 204 |
+| GET | /shared/playlists/{token} | public, no bearer | 200 SharedPlaylist |
 | GET | /history | limit, offset | 200 HistoryEntryPage |
 | POST | /history | HistoryCreate | 201 HistoryEntry |
 | GET | /recommendations | limit, offset | 200 TrackPage |
@@ -93,6 +96,17 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 - `GET/HEAD /youtube/{video_id}/audio?exp&sig` is a signed media URL (no bearer). The server obtains the direct audio-only URL (format 140, stereo AAC in MP4) with yt-dlp, caches it for 4 hours and proxies bytes without storing them, forwarding Range and returning 200/206 with Content-Length and Content-Range. An expired upstream URL is resolved again once. Upstream failure: 502.
 - `POST /youtube/audio/prefetch` `{"video_ids": [...]}` (up to 50) resolves audio URLs in the background (3 at a time) for songs the user is likely to open: the first tiles of home shelves, the first search results and the next songs of the queue. A prefetched song starts in about 1–2 s, otherwise resolving takes about 5–7 s.
 - This path separates audio from YouTube video, which YouTube's API policies prohibit; it exists at the owner's explicit request for a private single-user server.
+
+## Shared playlists (web page for friends)
+
+- `POST /playlists/{id}/share` (bearer) enables a public link and returns `{"url": "<PUBLIC_BASE_URL>/share/<token>"}`. It is idempotent. `Playlist.share_url` carries the same link, or null while the playlist is not shared. Without an HTTPS `PUBLIC_BASE_URL` the call returns 503.
+- `DELETE /playlists/{id}/share` (bearer) disables the link: the old URL returns 404, and sharing again creates a different token.
+- The token is 22 URL-safe characters (16 random bytes) and is the only access check. Public routes are GET/HEAD only:
+  - `/share/{token}`: an HTML page outside `/api/v1`, not in OpenAPI; 404 page for unknown or disabled tokens;
+  - `/web/*`: its static CSS, JS and SVG files;
+  - `/api/v1/shared/playlists/{token}`: `SharedPlaylist`.
+- `SharedPlaylist` holds the name, `track_count` and up to 500 tracks. Each track has only id, title, artist, duration and signed `stream_url`/`artwork_url` links on the existing signed routes. Responses are `Cache-Control: no-store`. The page fetches the data again when a signed link expires.
+- The page is plain HTML/CSS/JS without a build step. It uses a strict Content-Security-Policy, `noindex`, and lazy artwork loading because nginx rate-limits each IP.
 
 ## Audio delivery: mandatory AVPlayer compatibility
 

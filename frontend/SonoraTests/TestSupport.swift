@@ -189,6 +189,19 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
     func removeTrack(_ trackID: UUID, fromPlaylist playlistID: UUID) async throws {}
     func reorderPlaylist(id: UUID, trackIDs: [UUID]) async throws {}
 
+    var onSharePlaylist: (UUID) async throws -> PlaylistShareLink = { _ in
+        throw TestMusicAPI.unexpected("sharePlaylist")
+    }
+    private(set) var stoppedSharingPlaylistIDs: [UUID] = []
+
+    func sharePlaylist(id: UUID) async throws -> PlaylistShareLink {
+        try await onSharePlaylist(id)
+    }
+
+    func stopSharingPlaylist(id: UUID) async throws {
+        stoppedSharingPlaylistIDs.append(id)
+    }
+
     func history(limit: Int, offset: Int) async throws -> Page<HistoryEntry> {
         TestData.page([])
     }

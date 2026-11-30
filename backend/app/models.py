@@ -39,6 +39,8 @@ class Playlist(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Секрет публичной ссылки «Поделиться»; пусто — плейлист никому не открыт.
+    share_token: Mapped[str | None] = mapped_column(String(32), unique=True, index=True)
 
 
 class PlaylistTrack(Base):

@@ -205,6 +205,14 @@ final class APIClient: MusicAPI {
         _ = try await perform(.json(.put, APIPath.playlistOrder(id), body: body))
     }
 
+    func sharePlaylist(id: UUID) async throws -> PlaylistShareLink {
+        try await fetch(APIEndpoint(method: .post, path: APIPath.playlistShare(id)))
+    }
+
+    func stopSharingPlaylist(id: UUID) async throws {
+        _ = try await perform(APIEndpoint(method: .delete, path: APIPath.playlistShare(id)))
+    }
+
     // MARK: - История и рекомендации
 
     func history(limit: Int, offset: Int) async throws -> Page<HistoryEntry> {
