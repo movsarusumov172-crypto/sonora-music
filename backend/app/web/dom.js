@@ -1,4 +1,3 @@
-const ICONS_URL = "../web/icons.svg";
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 // Сервер ограничивает частоту запросов с одного адреса (nginx отвечает 429). Повтор
 // откладываем на случайное время, чтобы обложки не пришли снова одной пачкой.
@@ -16,8 +15,9 @@ export function createIcon(name, className = "icon") {
   return svg;
 }
 
+/** Ссылка на иконку из спрайта внутри страницы (templates/share.html). */
 export function iconURL(name) {
-  return `${ICONS_URL}#${name}`;
+  return `#${name}`;
 }
 
 /** Обложка песни; без обложки — значок ноты. Заменяет содержимое контейнера. */

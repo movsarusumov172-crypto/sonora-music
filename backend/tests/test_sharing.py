@@ -173,7 +173,7 @@ def test_page_answers_head(client, anonymous, tmp_path):
 
 
 def test_page_assets_are_public(anonymous):
-    for asset in ("share.js", "player.js", "share.css", "icons.svg"):
+    for asset in ("share.js", "player.js", "dom.js", "format.js", "share.css"):
         assert anonymous.get(f"/web/{asset}").status_code == 200
 
 

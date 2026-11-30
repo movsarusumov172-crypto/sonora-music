@@ -60,7 +60,9 @@ export class SharedPlaylistPlayer {
     }
     // Выбор человека — новая попытка: ссылки снова можно обновить при ошибке.
     this.#hasRefreshedLinks = false;
-    if (index === this.#index) {
+    // Песня, которая не загрузилась, сама не перезапросится: грузим её заново.
+    const isBrokenCurrent = index === this.#index && this.#elements.audio.error !== null;
+    if (index === this.#index && !isBrokenCurrent) {
       this.toggle();
       return;
     }

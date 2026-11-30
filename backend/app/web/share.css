@@ -55,6 +55,15 @@ button {
   color: inherit;
 }
 
+/* Спрайт с иконками: не display: none, иначе часть браузеров не рисует <use> из него. */
+.icon-sprite {
+  position: absolute;
+  overflow: hidden;
+
+  width: 0;
+  height: 0;
+}
+
 .icon {
   flex-shrink: 0;
 

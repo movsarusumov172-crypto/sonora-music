@@ -155,4 +155,4 @@ PostgreSQL, Redis, авторизация, плейлист, избранное,
 ## Сторонние ресурсы
 
 - Иконки страницы «Поделиться» — [Lucide](https://lucide.dev) v0.460.0, лицензия ISC.
-  Спрайт `app/web/icons.svg`, текст лицензии — `app/web/LICENSE-lucide.txt`.
+  Спрайт встроен в `app/templates/share.html`, текст лицензии — `app/web/LICENSE-lucide.txt`.
