@@ -20,6 +20,9 @@ CACHE_SECONDS = 600
 _cache: dict[tuple[str, str, int], tuple[float, list[dict]]] = {}
 _lock = threading.Lock()
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+# 544 px: хватает на плитку и на полноэкранный плеер при ~35–80 КБ на обложку.
+MUSIC_ARTWORK_PIXELS = 544
+_GOOGLE_IMAGE_SIZE = re.compile(r"=w\d+-h\d+")
 
 
 class MusicProviderError(Exception):
@@ -95,8 +98,18 @@ def thumbnail(thumbnails: object) -> str | None:
         return None
     for image in reversed(thumbnails):
         if isinstance(image, dict) and isinstance(image.get("url"), str):
-            return image["url"]
+            return larger_artwork(image["url"])
     return None
+
+
+def larger_artwork(url: str) -> str:
+    """Та же обложка в 544 px вместо 60–120 px из ответа YouTube Music.
+
+    У картинок googleusercontent размер задаётся в самом адресе (`=w120-h120-…`),
+    и сервер отдаёт любой размер: 120 px на экране iPhone выглядят мылом.
+    """
+    size = f"=w{MUSIC_ARTWORK_PIXELS}-h{MUSIC_ARTWORK_PIXELS}"
+    return _GOOGLE_IMAGE_SIZE.sub(size, url, count=1)
 
 
 def music_item(row: dict) -> dict | None:

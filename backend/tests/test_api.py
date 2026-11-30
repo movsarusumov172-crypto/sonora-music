@@ -667,18 +667,47 @@ def test_youtube_download_command_takes_stereo_aac_in_parallel(tmp_path):
     assert command[-2] == "--", "идентификатор не должен читаться как опция"
 
 
-def test_youtube_artwork_is_saved_from_fixed_host(monkeypatch, tmp_path):
+def youtube_still(tmp_path, width, height):
+    import subprocess
+
+    path = tmp_path / f"still-{width}x{height}.jpg"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=red:s={width}x{height}",
+            "-frames:v", "1", str(path),
+        ],
+        check=True,
+    )
+    return path.read_bytes()
+
+
+def image_size(path):
+    import subprocess
+
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=p=0", str(path),
+        ],
+        check=True, capture_output=True, text=True,
+    )
+    return result.stdout.strip()
+
+
+def save_artwork_with(monkeypatch, tmp_path, responses):
     import httpx
 
     from app import media
 
-    monkeypatch.setattr(media.settings, "storage_dir", tmp_path)
+    storage = tmp_path / "storage"
+    monkeypatch.setattr(media.settings, "storage_dir", storage)
     media.ensure_storage()
     requested = []
 
     def respond(request):
-        requested.append(str(request.url))
-        return httpx.Response(200, headers={"Content-Type": "image/jpeg"}, content=b"\xff\xd8\xffcover")
+        requested.append(str(request.url).rsplit("/", 1)[-1])
+        status, body = responses[requested[-1]]
+        return httpx.Response(status, headers={"Content-Type": "image/jpeg"}, content=body)
 
     client = httpx.Client(transport=httpx.MockTransport(respond))
     monkeypatch.setattr(media.httpx, "stream", client.stream)
@@ -686,9 +715,47 @@ def test_youtube_artwork_is_saved_from_fixed_host(monkeypatch, tmp_path):
         filename = media.save_youtube_artwork("abcdefghijk", "a" * 64)
     finally:
         client.close()
-    assert requested == ["https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"]
-    assert (tmp_path / "artwork" / filename).read_bytes() == b"\xff\xd8\xffcover"
+    return requested, filename and storage / "artwork" / filename
+
+
+def test_youtube_artwork_is_a_square_from_the_largest_still(monkeypatch, tmp_path):
+    responses = {"maxresdefault.jpg": (200, youtube_still(tmp_path, 1280, 720))}
+    requested, path = save_artwork_with(monkeypatch, tmp_path, responses)
+    assert requested == ["maxresdefault.jpg"]
+    assert image_size(path) == "720,720"
+
+
+def test_youtube_artwork_falls_back_to_letterboxed_still(monkeypatch, tmp_path):
+    responses = {
+        "maxresdefault.jpg": (404, b""),
+        "hqdefault.jpg": (200, youtube_still(tmp_path, 480, 360)),
+    }
+    requested, path = save_artwork_with(monkeypatch, tmp_path, responses)
+    assert requested == ["maxresdefault.jpg", "hqdefault.jpg"]
+    assert image_size(path) == "720,720"
+
+
+def test_youtube_artwork_rejects_bad_id_and_non_images(monkeypatch, tmp_path):
+    from app import media
+
     assert media.save_youtube_artwork("invalid/id", "a" * 64) is None
+    responses = {
+        "maxresdefault.jpg": (200, b"not an image"),
+        "hqdefault.jpg": (200, b"\xff\xd8\xffbroken"),
+    }
+    _, path = save_artwork_with(monkeypatch, tmp_path, responses)
+    assert path is None
+
+
+def test_music_artwork_is_requested_larger():
+    from app.youtube_music import larger_artwork, thumbnail
+
+    small = "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"
+    assert larger_artwork(small) == "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj"
+    other = "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"
+    assert larger_artwork(other) == other
+    thumbnails = [{"url": "https://yt3.googleusercontent.com/x=w60-h60-l90-rj"}, {"url": small}]
+    assert thumbnail(thumbnails).endswith("=w544-h544-l90-rj")
 
 
 def test_public_youtube_playlist_returns_selected_metadata(client, monkeypatch):

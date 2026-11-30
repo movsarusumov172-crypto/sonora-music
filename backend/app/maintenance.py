@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.database import Session
-from app.media import ensure_storage
+from app.media import ensure_storage, save_youtube_artwork
 from app.models import ImportJob, Track
 
 TEMP_MAX_AGE_SECONDS = 24 * 60 * 60
@@ -45,10 +45,41 @@ def orphan_files():
                 yield path
 
 
+def refresh_youtube_artwork() -> tuple[int, int]:
+    """Пересохраняет обложки песен из YouTube в текущем качестве (квадрат 720 px).
+
+    Возвращает (обновлено, не удалось). При неудаче старая обложка остаётся.
+    """
+    ensure_storage()
+    refreshed = failed = 0
+    with Session() as db:
+        tracks = db.scalars(
+            select(Track).where(Track.source == "youtube", Track.source_id.is_not(None))
+        ).all()
+        for track in tracks:
+            filename = save_youtube_artwork(track.source_id, track.sha256)
+            if filename is None:
+                failed += 1
+                continue
+            track.artwork_name = filename
+            db.commit()
+            refreshed += 1
+    return refreshed, failed
+
+
 def main():
     parser = argparse.ArgumentParser(description="List orphaned media and optionally remove it")
     parser.add_argument("--delete-orphans", action="store_true")
+    parser.add_argument(
+        "--refresh-youtube-artwork",
+        action="store_true",
+        help="re-save artwork of YouTube tracks as 720 px squares",
+    )
     args = parser.parse_args()
+    if args.refresh_youtube_artwork:
+        refreshed, failed = refresh_youtube_artwork()
+        print(f"artwork refreshed: {refreshed}, failed: {failed}")
+        return
     for path in orphan_files():
         print(path)
         if args.delete_orphans:

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import httpx
 
@@ -23,40 +24,81 @@ class MediaProcessingError(Exception):
 
 logger = logging.getLogger(__name__)
 MAX_ARTWORK_BYTES = 5 * 1024 * 1024
+ARTWORK_SIDE_PIXELS = 720
+# Кадры YouTube в порядке качества и фильтр, вырезающий из них квадрат без полей.
+# maxresdefault — 1280×720 без полей, есть не у всех видео. hqdefault — 480×360: кадр 16:9
+# с чёрными полосами сверху и снизу, поэтому квадрат берём высотой с сам кадр (iw*9/16).
+YOUTUBE_STILLS = (
+    ("maxresdefault", "crop=ih:ih"),
+    ("hqdefault", "crop=iw*9/16:iw*9/16"),
+)
 
 
 def save_youtube_artwork(video_id: str, checksum: str) -> str | None:
-    """Сохраняет миниатюру с фиксированного хоста YouTube без перенаправлений."""
+    """Сохраняет квадратную обложку из кадра YouTube (фиксированный хост, без перенаправлений)."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
         return None
+    for still_name, crop_filter in YOUTUBE_STILLS:
+        filename = _save_square_still(video_id, still_name, crop_filter, checksum)
+        if filename:
+            return filename
+    return None
+
+
+def _save_square_still(
+    video_id: str, still_name: str, crop_filter: str, checksum: str
+) -> str | None:
     filename = checksum + ".jpg"
     destination = settings.storage_dir / "artwork" / filename
-    temporary = settings.storage_dir / "temp" / (checksum + ".cover.part")
+    downloaded = settings.storage_dir / "temp" / (checksum + ".cover.part")
+    square = settings.storage_dir / "temp" / (checksum + ".square.part")
     try:
-        with httpx.stream(
-            "GET", f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
-            follow_redirects=False, timeout=15.0,
-        ) as response:
-            response.raise_for_status()
-            if not response.headers.get("content-type", "").lower().startswith("image/jpeg"):
-                return None
-            size = 0
-            with temporary.open("wb") as image:
-                for chunk in response.iter_bytes():
-                    size += len(chunk)
-                    if size > MAX_ARTWORK_BYTES:
-                        raise MediaProcessingError("Обложка превышает допустимый размер")
-                    image.write(chunk)
-        with temporary.open("rb") as image:
-            if image.read(3) != b"\xff\xd8\xff":
-                return None
-        os.replace(temporary, destination)
+        if not _download_youtube_still(video_id, still_name, downloaded):
+            return None
+        subprocess.run(
+            [
+                "ffmpeg", "-nostdin", "-protocol_whitelist", "file,pipe", "-v", "error",
+                "-i", str(downloaded), "-frames:v", "1",
+                "-vf", f"{crop_filter},scale={ARTWORK_SIDE_PIXELS}:{ARTWORK_SIDE_PIXELS}",
+                "-q:v", "3", "-f", "image2", "-update", "1", "-vcodec", "mjpeg", str(square),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+        os.replace(square, destination)
         return filename
-    except (httpx.HTTPError, OSError, MediaProcessingError) as error:
-        logger.warning("Не удалось сохранить обложку YouTube: %s", type(error).__name__)
+    except (httpx.HTTPError, OSError, subprocess.SubprocessError, MediaProcessingError) as error:
+        logger.warning(
+            "Не удалось сохранить обложку YouTube %s (%s): %s",
+            video_id, still_name, type(error).__name__,
+        )
         return None
     finally:
-        temporary.unlink(missing_ok=True)
+        downloaded.unlink(missing_ok=True)
+        square.unlink(missing_ok=True)
+
+
+def _download_youtube_still(video_id: str, still_name: str, target: Path) -> bool:
+    """Скачивает кадр. False — у видео нет такого кадра (YouTube отвечает 404)."""
+    with httpx.stream(
+        "GET", f"https://i.ytimg.com/vi/{video_id}/{still_name}.jpg",
+        follow_redirects=False, timeout=15.0,
+    ) as response:
+        if response.status_code == 404:
+            return False
+        response.raise_for_status()
+        if not response.headers.get("content-type", "").lower().startswith("image/jpeg"):
+            return False
+        size = 0
+        with target.open("wb") as image:
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > MAX_ARTWORK_BYTES:
+                    raise MediaProcessingError("Обложка превышает допустимый размер")
+                image.write(chunk)
+    with target.open("rb") as image:
+        return image.read(3) == b"\xff\xd8\xff"
 
 
 FORMATS = {

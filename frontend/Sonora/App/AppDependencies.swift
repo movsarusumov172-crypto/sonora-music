@@ -41,6 +41,7 @@ final class AppDependencies {
 
     private init(api: MusicAPI, settings: SettingsStore, storeInMemory: Bool) {
         let locations = Self.makeLocations()
+        Self.removeLegacyArtworkCaches()
         let container = Self.makeModelContainer(inMemory: storeInMemory)
 
         let artworkCache = ArtworkCache(
@@ -239,12 +240,37 @@ final class AppDependencies {
         return Locations(
             librarySnapshot: caches.appendingPathComponent("library-snapshot.json"),
             playbackState: support.appendingPathComponent("playback-state.json"),
-            artworkDirectory: caches.appendingPathComponent("Artwork", isDirectory: true),
+            artworkDirectory: caches.appendingPathComponent(
+                Self.artworkDirectoryName,
+                isDirectory: true
+            ),
             // Офлайн-треки — в Application Support: система не удаляет их при нехватке места.
             offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true),
             listeningProfile: support.appendingPathComponent("listening-profile.json"),
             discoverSnapshot: caches.appendingPathComponent("discover-snapshot.json")
         )
+    }
+
+    /// Кеш обложек привязан к песне, а не к адресу. Когда сервер начал отдавать обложки
+    /// крупнее (544–720 px вместо 120 px), старые копии остались бы навсегда, поэтому
+    /// у кеша новая папка, а прежние удаляются при запуске.
+    private static let artworkDirectoryName = "Artwork-v2"
+    private static let legacyArtworkDirectoryNames = ["Artwork"]
+
+    private static func removeLegacyArtworkCaches() {
+        let fileManager = FileManager.default
+        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        for name in legacyArtworkDirectoryNames {
+            let legacy = caches.appendingPathComponent(name, isDirectory: true)
+            guard fileManager.fileExists(atPath: legacy.path) else { continue }
+            do {
+                try fileManager.removeItem(at: legacy)
+            } catch {
+                let reason = error.localizedDescription
+                Logger(subsystem: "Sonora", category: "Storage")
+                    .error("Не удалось удалить старый кеш обложек: \(reason, privacy: .public)")
+            }
+        }
     }
 
     private static func createDirectory(_ url: URL) {
