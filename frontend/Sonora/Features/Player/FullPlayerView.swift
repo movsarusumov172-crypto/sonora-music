@@ -167,6 +167,7 @@ struct FullPlayerView: View {
                 ArtworkGlow(
                     track: track,
                     side: side,
+                    color: backgroundColor,
                     meter: playback.levelMeter,
                     isActive: playback.isPlaying
                 )

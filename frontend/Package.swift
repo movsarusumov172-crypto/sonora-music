@@ -18,6 +18,7 @@ let package = Package(
                 "Core/Formatting.swift",
                 "Core/DownloadProgressCurve.swift",
                 "Core/OfflineRetentionPolicy.swift",
+                "Core/MusicEnergyAnalyzer.swift",
                 "Playback/QueueManager.swift",
                 "Playback/PlaybackSync.swift",
                 "Storage/DiskCachePolicy.swift",

@@ -2,35 +2,32 @@ import AVFoundation
 import MediaToolbox
 import OSLog
 
-/// Громкость звука, который сейчас играет, — по ней разгорается подсветка за обложкой.
+/// Слушает играющий звук для подсветки за обложкой: дыхание, удары и «комбо».
 ///
 /// Звук перехватывается `MTAudioProcessingTap`: AVFoundation отдаёт каждую порцию
-/// сэмплов перед выводом, звук при этом не меняется. Работает для файлов и обычных
-/// потоков; при выводе через AirPlay перехват не срабатывает — подсветка горит ровно.
+/// сэмплов перед выводом, звук при этом не меняется. Разбор — в `MusicEnergyAnalyzer`.
+/// Работает для файлов и обычных потоков; при выводе через AirPlay перехват
+/// не срабатывает — подсветка горит ровно.
 ///
-/// `@unchecked Sendable`: уровень пишет аудиопоток, а читает интерфейс — оба под `lock`.
+/// `@unchecked Sendable`: уровни пишет аудиопоток, а читает интерфейс — оба под `lock`.
 final class AudioLevelMeter: @unchecked Sendable {
-    /// Насколько уровень сдвигается к новой громкости за порцию звука (~20 раз в секунду).
-    /// Маленький шаг — подсветка плавно дышит под музыку, а не мигает на каждом ударе.
-    static let smoothing: Float = 0.12
-
     private let lock = NSLock()
-    private var smoothedLevel: Float = 0
+    private var analyzer = MusicEnergyAnalyzer()
     private var samplesAreFloat = false
     private let logger = Logger(subsystem: "Sonora", category: "AudioLevel")
 
-    /// Среднеквадратичная громкость последних порций звука, примерно от 0 до 0,5.
-    var level: Float {
-        lock.withLock { smoothedLevel }
+    var levels: GlowLevels {
+        lock.withLock { analyzer.levels }
     }
 
     func reset() {
-        lock.withLock { smoothedLevel = 0 }
+        lock.withLock { analyzer = MusicEnergyAnalyzer() }
     }
 
     /// Подключает измерение к новому элементу плеера.
     @MainActor
     func attach(to item: AVPlayerItem) async {
+        // Сброс до новой песни: её средняя громкость считается с нуля в `prepare`.
         reset()
         do {
             let tracks = try await item.asset.loadTracks(withMediaType: .audio)
@@ -74,27 +71,25 @@ final class AudioLevelMeter: @unchecked Sendable {
         return tap
     }
 
-    fileprivate func setSampleFormat(isFloat: Bool) {
-        lock.withLock { samplesAreFloat = isFloat }
+    fileprivate func prepare(format: AudioStreamBasicDescription) {
+        let isFloat = format.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        lock.withLock {
+            samplesAreFloat = isFloat
+            analyzer.reset(sampleRate: Float(format.mSampleRate))
+        }
     }
 
+    /// Перехват отдаёт по буферу на канал (неперемежающийся формат).
     fileprivate func measure(_ buffers: UnsafeMutableAudioBufferListPointer) {
-        guard lock.withLock({ samplesAreFloat }) else { return }
-        var sumOfSquares: Float = 0
-        var sampleCount = 0
-        for buffer in buffers {
-            guard let data = buffer.mData else { continue }
+        let channels: [UnsafeBufferPointer<Float>] = buffers.compactMap { buffer in
+            guard let data = buffer.mData else { return nil }
             let count = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
             let samples = data.assumingMemoryBound(to: Float.self)
-            for index in 0..<count {
-                sumOfSquares += samples[index] * samples[index]
-            }
-            sampleCount += count
+            return UnsafeBufferPointer(start: samples, count: count)
         }
-        guard sampleCount > 0 else { return }
-        let rms = (sumOfSquares / Float(sampleCount)).squareRoot()
         lock.withLock {
-            smoothedLevel += (rms - smoothedLevel) * Self.smoothing
+            guard samplesAreFloat else { return }
+            analyzer.consume(channels: channels)
         }
     }
 }
@@ -114,7 +109,7 @@ private let tapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format i
     let meter = Unmanaged<AudioLevelMeter>
         .fromOpaque(MTAudioProcessingTapGetStorage(tap))
         .takeUnretainedValue()
-    meter.setSampleFormat(isFloat: format.pointee.mFormatFlags & kAudioFormatFlagIsFloat != 0)
+    meter.prepare(format: format.pointee)
 }
 
 private let tapProcess: MTAudioProcessingTapProcessCallback = {
