@@ -14,11 +14,8 @@ struct SearchResultRow: View {
     @Environment(SearchViewModel.self) private var search
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(ListeningProfileStore.self) private var profile
-    @Environment(\.expandPlayer) private var expandPlayer
-    @Environment(\.presentsPlayerModally) private var presentsPlayerModally
     @State private var isOpening = false
     @State private var isYouTubePlayerPresented = false
-    @State private var isNowPlayingPresented = false
     @State private var playError: String?
 
     var body: some View {
@@ -38,7 +35,6 @@ struct SearchResultRow: View {
             .fullScreenCover(isPresented: $isYouTubePlayerPresented) {
                 YouTubePlayerSheet(result: result, in: queue)
             }
-            .modalNowPlaying(isPresented: $isNowPlayingPresented)
     }
 
     @ViewBuilder
@@ -50,13 +46,15 @@ struct SearchResultRow: View {
                 rowContent(trailing: playIndicator)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Воспроизвести")
+            .accessibilityHint(
+                isCurrentTrack && playback.isPlaying ? "Приостановить" : "Воспроизвести"
+            )
         } else if isYouTubeResult {
             Button(action: listen) {
                 rowContent(trailing: youTubeIndicator)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Слушать звук без видео")
+            .accessibilityHint(isCurrentTrack && playback.isPlaying ? "Приостановить" : "Слушать")
             .contextMenu {
                 YouTubeResultMenuItems(
                     result: result,
@@ -71,16 +69,15 @@ struct SearchResultRow: View {
 
     /// Песня YouTube играет в нашем плеере звуком с сервера — видео не грузится.
     private func listen() {
+        if isCurrentTrack {
+            playback.togglePlayPause()
+            return
+        }
         profile.recordYouTubePlay(result, categoryID: categoryID)
         guard YouTubeListeningAction.play(result, in: queue, playback: playback) else {
             // Звуком не получится (нет корректного ID) — остаётся видео.
             isYouTubePlayerPresented = true
             return
-        }
-        if presentsPlayerModally {
-            isNowPlayingPresented = true
-        } else {
-            expandPlayer()
         }
     }
 
@@ -94,10 +91,25 @@ struct SearchResultRow: View {
     }
 
     private var youTubeIndicator: some View {
-        Image(systemName: "play.circle.fill")
-            .font(.title2)
-            .foregroundStyle(Color.accentColor)
-            .accessibilityHidden(true)
+        playbackIndicator
+    }
+
+    private var isCurrentTrack: Bool {
+        guard let current = playback.currentTrack else { return false }
+        if let trackID = playableTrackID, current.id == trackID {
+            return true
+        }
+        return current.isRemoteYouTube && result.source == "youtube"
+            && current.sourceID == result.sourceID
+    }
+
+    private var playbackIndicator: some View {
+        RowPlaybackIndicator(
+            isCurrent: isCurrentTrack,
+            isLoading: isOpening || (isCurrentTrack && playback.isBuffering),
+            isPlaying: playback.isPlaying,
+            progress: playback.progress
+        )
     }
 
     /// Трек уже на сервере или только что импортирован.
@@ -164,16 +176,8 @@ struct SearchResultRow: View {
         return nil
     }
 
-    @ViewBuilder
     private var playIndicator: some View {
-        if isOpening {
-            ProgressView()
-        } else {
-            Image(systemName: "play.circle.fill")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-        }
+        playbackIndicator
     }
 
     @ViewBuilder
@@ -235,13 +239,17 @@ struct SearchResultRow: View {
     }
 
     private func play(_ trackID: UUID) {
+        if isCurrentTrack {
+            playback.togglePlayPause()
+            return
+        }
+        guard !isOpening else { return }
         isOpening = true
         playError = nil
         Task {
             do {
                 let track = try await search.playableTrack(id: trackID, library: library)
                 playback.play([track], startingAt: 0)
-                expandPlayer()
             } catch is CancellationError {
                 // Строка ушла с экрана: запускать нечего, и ошибки для показа нет.
                 playError = nil
