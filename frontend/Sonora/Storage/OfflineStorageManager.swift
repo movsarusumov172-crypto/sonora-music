@@ -165,6 +165,7 @@ final class OfflineStorageManager {
                 request.timeoutInterval = 10
                 let (_, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      http.mimeType?.hasPrefix("audio/") == true,
                       let size = http.value(forHTTPHeaderField: "Content-Length"),
                       let bytes = Int64(size), bytes > 0 else { continue }
                 let currentLastUsed = UserDefaults.standard.object(forKey: key) as? Date
