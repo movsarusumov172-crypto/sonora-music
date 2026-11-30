@@ -20,6 +20,8 @@ export class SharedPlaylistPlayer {
   #index = -1;
   #isSeeking = false;
   #hasRefreshedLinks = false;
+  // Отменяет перемотку к сохранённой позиции, если до неё успели выбрать другую песню.
+  #startPositionController = null;
 
   /**
    * @param elements элементы панели из страницы
@@ -56,6 +58,8 @@ export class SharedPlaylistPlayer {
     if (!this.#tracks[index]) {
       return;
     }
+    // Выбор человека — новая попытка: ссылки снова можно обновить при ошибке.
+    this.#hasRefreshedLinks = false;
     if (index === this.#index) {
       this.toggle();
       return;
@@ -93,10 +97,13 @@ export class SharedPlaylistPlayer {
     const track = this.#tracks[index];
     const { audio } = this.#elements;
     this.#index = index;
+    this.#startPositionController?.abort();
+    this.#startPositionController = new AbortController();
     audio.src = track.stream_url;
     if (startSeconds > 0) {
       audio.addEventListener("loadedmetadata", () => (audio.currentTime = startSeconds), {
         once: true,
+        signal: this.#startPositionController.signal,
       });
     }
     this.#showTrack(track);
@@ -135,14 +142,17 @@ export class SharedPlaylistPlayer {
       this.#onError(`Не удалось обновить ссылки на песни: ${error.message}`);
       return;
     }
-    if (this.#index >= 0) {
-      this.#load(this.#index, position);
-      this.#play();
+    // Пока ссылки обновлялись, человек мог выбрать другую песню — она уже играет.
+    if (this.#tracks[this.#index]?.id !== track.id) {
+      return;
     }
+    this.#load(this.#index, position);
+    this.#play();
   }
 
   #showTrack(track) {
     const elements = this.#elements;
+    this.#isSeeking = false;
     elements.root.hidden = false;
     elements.title.textContent = track.title;
     elements.artist.textContent = track.artist;
@@ -188,10 +198,16 @@ export class SharedPlaylistPlayer {
       this.#isSeeking = true;
       elapsed.textContent = formatTime(Number(seek.value));
     });
-    seek.addEventListener("change", () => {
-      audio.currentTime = Number(seek.value);
-      this.#isSeeking = false;
-    });
+    const commitSeek = () => {
+      if (this.#isSeeking) {
+        audio.currentTime = Number(seek.value);
+        this.#isSeeking = false;
+      }
+    };
+    seek.addEventListener("change", commitSeek);
+    // Если ползунок отпустили там же, где взяли, change не приходит: завершаем по pointerup.
+    seek.addEventListener("pointerup", commitSeek);
+    seek.addEventListener("pointercancel", () => (this.#isSeeking = false));
   }
 
   #bindAudio() {
@@ -199,7 +215,6 @@ export class SharedPlaylistPlayer {
     audio.addEventListener("timeupdate", () => this.#updateTime());
     audio.addEventListener("play", () => this.#updateToggle());
     audio.addEventListener("pause", () => this.#updateToggle());
-    audio.addEventListener("playing", () => (this.#hasRefreshedLinks = false));
     audio.addEventListener("ended", () => this.next());
     audio.addEventListener("error", () => this.#recoverFromStreamError());
   }

@@ -100,7 +100,7 @@ Every request and response schema is specified in `openapi.json`. Path identifie
 ## Shared playlists (web page for friends)
 
 - `POST /playlists/{id}/share` (bearer) enables a public link and returns `{"url": "<PUBLIC_BASE_URL>/share/<token>"}`. It is idempotent. `Playlist.share_url` carries the same link, or null while the playlist is not shared. Without an HTTPS `PUBLIC_BASE_URL` the call returns 503.
-- `DELETE /playlists/{id}/share` (bearer) disables the link: the old URL returns 404, and sharing again creates a different token.
+- `DELETE /playlists/{id}/share` (bearer) disables the link: the old URL returns 404, and sharing again creates a different token. Stream and artwork URLs already handed out stay valid until they expire (`SIGNED_URL_TTL_SECONDS`, 6 hours by default), so a page that is already open can finish playing.
 - The token is 22 URL-safe characters (16 random bytes) and is the only access check. Public routes are GET/HEAD only:
   - `/share/{token}`: an HTML page outside `/api/v1`, not in OpenAPI; 404 page for unknown or disabled tokens;
   - `/web/*`: its static CSS, JS and SVG files;

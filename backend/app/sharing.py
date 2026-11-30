@@ -48,10 +48,15 @@ def is_public_path(method: str, path: str) -> bool:
 
 
 def share_url(playlist: Playlist) -> str | None:
-    """Адрес страницы плейлиста или None, если плейлист никому не открыт."""
-    if playlist.share_token is None:
+    """Адрес страницы плейлиста или None, если открыть его по ссылке сейчас нельзя.
+
+    Без HTTPS-адреса сервера ссылка у друга всё равно не откроется. Ошибку о настройке
+    показывает `POST /share`; список плейлистов из-за неё ломаться не должен.
+    """
+    base = settings.public_base_url.rstrip("/")
+    if playlist.share_token is None or not base.startswith("https://"):
         return None
-    return f"{_public_base_url()}{SHARE_PAGE_PREFIX}{playlist.share_token}"
+    return f"{base}{SHARE_PAGE_PREFIX}{playlist.share_token}"
 
 
 @router.post(API_PREFIX + "/playlists/{playlist_id}/share")
@@ -94,7 +99,8 @@ def shared_playlist(token: str, response: Response, db: Session = DB):
     }
 
 
-@router.get(SHARE_PAGE_PREFIX + "{token}", include_in_schema=False)
+# HEAD — для сервисов, которые проверяют ссылку перед превью.
+@router.api_route(SHARE_PAGE_PREFIX + "{token}", methods=["GET", "HEAD"], include_in_schema=False)
 def share_page(token: str, db: Session = DB):
     playlist = _find_shared_playlist(db, token)
     if playlist is None:

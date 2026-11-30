@@ -159,6 +159,19 @@ def test_page_escapes_name_and_sets_headers(client, anonymous, tmp_path):
     assert page.headers["x-robots-tag"] == "noindex"
 
 
+def test_playlists_load_when_public_address_is_missing(client, monkeypatch, tmp_path):
+    shared_playlist(client, tmp_path)
+    monkeypatch.setattr(settings, "public_base_url", "")
+    response = client.get("/api/v1/playlists")
+    assert response.status_code == 200
+    assert response.json()["items"][0]["share_url"] is None
+
+
+def test_page_answers_head(client, anonymous, tmp_path):
+    _, url = shared_playlist(client, tmp_path)
+    assert anonymous.head(relative(url)).status_code == 200
+
+
 def test_page_assets_are_public(anonymous):
     for asset in ("share.js", "player.js", "share.css", "icons.svg"):
         assert anonymous.get(f"/web/{asset}").status_code == 200
