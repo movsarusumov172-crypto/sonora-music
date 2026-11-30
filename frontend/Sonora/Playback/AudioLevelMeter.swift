@@ -2,17 +2,17 @@ import AVFoundation
 import MediaToolbox
 import OSLog
 
-/// Громкость звука, который сейчас играет, — по ней пульсирует обложка в плеере.
+/// Громкость звука, который сейчас играет, — по ней разгорается подсветка за обложкой.
 ///
 /// Звук перехватывается `MTAudioProcessingTap`: AVFoundation отдаёт каждую порцию
 /// сэмплов перед выводом, звук при этом не меняется. Работает для файлов и обычных
-/// потоков; при выводе через AirPlay перехват не срабатывает — обложка просто стоит.
+/// потоков; при выводе через AirPlay перехват не срабатывает — подсветка горит ровно.
 ///
 /// `@unchecked Sendable`: уровень пишет аудиопоток, а читает интерфейс — оба под `lock`.
 final class AudioLevelMeter: @unchecked Sendable {
-    /// Какая доля прошлого уровня остаётся на следующей порции звука: удар быстро
-    /// поднимает уровень, а между ударами он плавно гаснет.
-    static let decay: Float = 0.82
+    /// Насколько уровень сдвигается к новой громкости за порцию звука (~20 раз в секунду).
+    /// Маленький шаг — подсветка плавно дышит под музыку, а не мигает на каждом ударе.
+    static let smoothing: Float = 0.12
 
     private let lock = NSLock()
     private var smoothedLevel: Float = 0
@@ -41,8 +41,8 @@ final class AudioLevelMeter: @unchecked Sendable {
             mix.inputParameters = [parameters]
             item.audioMix = mix
         } catch {
-            // Без измерения музыка играет как обычно, только обложка не пульсирует.
-            logger.info("Пульсация недоступна для трека: \(error.localizedDescription)")
+            // Без измерения музыка играет как обычно, только подсветка не дышит.
+            logger.info("Громкость трека не измеряется: \(error.localizedDescription)")
         }
     }
 
@@ -94,7 +94,7 @@ final class AudioLevelMeter: @unchecked Sendable {
         guard sampleCount > 0 else { return }
         let rms = (sumOfSquares / Float(sampleCount)).squareRoot()
         lock.withLock {
-            smoothedLevel = max(rms, smoothedLevel * Self.decay)
+            smoothedLevel += (rms - smoothedLevel) * Self.smoothing
         }
     }
 }

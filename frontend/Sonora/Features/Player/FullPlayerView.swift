@@ -163,10 +163,16 @@ struct FullPlayerView: View {
     private func artwork(for track: Track, side: CGFloat) -> some View {
         ArtworkView(track: track, pointSize: side, cornerRadius: CornerRadius.xLarge)
             .frame(width: side, height: side)
+            .background {
+                ArtworkGlow(
+                    track: track,
+                    side: side,
+                    meter: playback.levelMeter,
+                    isActive: playback.isPlaying
+                )
+            }
             .scaleEffect(playback.isPlaying ? 1 : Self.pausedArtworkScale)
             .animation(.sonoraSpring, value: playback.isPlaying)
-            .modifier(BeatPulse(meter: playback.levelMeter, isActive: playback.isPlaying))
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
     }
 
     private func titleRow(for track: Track) -> some View {

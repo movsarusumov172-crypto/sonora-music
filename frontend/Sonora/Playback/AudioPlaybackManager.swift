@@ -80,7 +80,7 @@ final class AudioPlaybackManager {
     private(set) var sleepTimerEndDate: Date?
     var errorMessage: String?
     let progress = PlaybackProgress()
-    /// Громкость играющего звука для пульсации обложки; читается интерфейсом каждый кадр.
+    /// Громкость играющего звука для подсветки за обложкой; читается интерфейсом каждый кадр.
     @ObservationIgnored let levelMeter = AudioLevelMeter()
 
     var currentTrack: Track? { queue.currentTrack }
