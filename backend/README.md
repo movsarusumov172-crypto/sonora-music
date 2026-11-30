@@ -143,6 +143,20 @@ PostgreSQL, Redis, авторизация, плейлист, избранное,
 `.local/ios-local-ca.cer`. Доступ с телефона и доверие сертификату не проверены.
 Инструкции и ограничения локальной сети — в `frontend/README.md`.
 
+## Отдельная копия для друга на VPS
+
+Чтобы у друга были своя медиатека, плейлисты, история и токен, на VPS запущена вторая копия
+сервиса: `/opt/sonora/guest`, проект compose `sonora-guest`, адрес
+`https://saverstt.ru/youtubemusicapp-guest` (порт `127.0.0.1:18082`, nginx-блок
+`/etc/nginx/snippets/youtubemusicapp-guest.conf`).
+
+- Своя база, Redis, папка `storage` и `.env` с отдельными `API_TOKEN` и `SIGNING_SECRET`.
+  Токен основной копии там не работает, и наоборот.
+- Лимит хранилища — 3 ГБ (`STORAGE_LIMIT_BYTES`). Ключ YouTube общий: квота делится на двоих.
+- Код не копируется: используется образ `backend-api:latest`, собранный основной копией.
+  После обновления основной копии гостя нужно перезапустить:
+  `cd /opt/sonora/guest && docker compose --env-file .env -p sonora-guest up -d`.
+
 ## Страница «Поделиться плейлистом»
 
 `POST /api/v1/playlists/{id}/share` выдаёт ссылку `PUBLIC_BASE_URL/share/<секрет>`. По ней
