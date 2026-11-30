@@ -75,7 +75,8 @@ def connect(payload: YouTubeMusicCookieInput):
             "из запроса music.youtube.com, войдя в аккаунт",
         ) from error
     try:
-        YTMusic(headers, language=LANGUAGE).get_home(limit=1)
+        # Главная открывается и без входа, поэтому проверяем именно аккаунт.
+        _require_login(YTMusic(headers, language=LANGUAGE))
     except Exception as error:
         logger.warning("Проверка cookie YouTube Music не прошла: %s", type(error).__name__)
         if _is_auth_rejection(error):
@@ -107,7 +108,7 @@ def home(refresh: bool = False):
         return cached[1]
     # Запрос к YouTube идёт без замка: он долгий, а подключение и отключение аккаунта
     # не должны его ждать. Два одновременных обновления просто сходят в YouTube дважды.
-    raw_shelves = _call(lambda client: client.get_home(limit=HOME_SHELVES_LIMIT))
+    raw_shelves = _call(_personal_home)
     result = {"shelves": [shelf for shelf in map(_shelf, enumerate(raw_shelves)) if shelf]}
     with _home_lock:
         _home_cache = (time.monotonic(), result)
@@ -175,8 +176,30 @@ def _call(request):
 
 
 def _is_auth_rejection(error: Exception) -> bool:
+    if isinstance(error, LoginLostError):
+        return True
     text = str(error)
     return any(marker in text for marker in AUTH_REJECTED_MARKERS)
+
+
+class LoginLostError(Exception):
+    """YouTube Music отвечает, но уже без входа: Google аннулировал скопированный cookie."""
+
+
+def _require_login(client: YTMusic) -> None:
+    # Без входа YouTube не присылает меню аккаунта, и ytmusicapi падает на его разборе.
+    try:
+        account_name = client.get_account_info().get("accountName")
+    except KeyError as error:
+        raise LoginLostError from error
+    if not account_name:
+        raise LoginLostError
+
+
+def _personal_home(client: YTMusic) -> list:
+    """Главная только от имени аккаунта: общую главную вместо личной не показываем."""
+    _require_login(client)
+    return client.get_home(limit=HOME_SHELVES_LIMIT)
 
 
 def _browser_headers(cookie: str) -> dict[str, str]:

@@ -60,9 +60,16 @@ PLAYLIST_TRACKS = [
 class FakeYTMusic:
     calls: ClassVar[list[tuple[str, object]]] = []
     fail_playlist = False
+    logged_in = True
 
     def __init__(self, auth, language="en"):
         FakeYTMusic.calls.append(("init", auth if isinstance(auth, str) else "headers"))
+
+    def get_account_info(self):
+        # Так ведёт себя ytmusicapi без входа: меню аккаунта нет, разбор падает.
+        if not FakeYTMusic.logged_in:
+            raise KeyError("Unable to find 'header'")
+        return {"accountName": "Владелец", "channelHandle": "@owner"}
 
     def get_home(self, limit=3):
         FakeYTMusic.calls.append(("home", limit))
@@ -93,6 +100,7 @@ def fake_ytmusic(monkeypatch, tmp_path):
     monkeypatch.setattr(ytmusic_account, "YTMusic", FakeYTMusic)
     FakeYTMusic.calls = []
     FakeYTMusic.fail_playlist = False
+    FakeYTMusic.logged_in = True
     ytmusic_account._clear_home_cache()
     yield
     ytmusic_account._clear_home_cache()
@@ -133,21 +141,37 @@ def test_cookie_without_signing_part_is_rejected_not_crashing(client):
 
 
 def test_cookie_that_youtube_rejects_is_not_saved(client, monkeypatch):
-    def rejected_home(self, limit=3):
+    def rejected(self):
         raise RuntimeError("Server returned HTTP 401: Unauthorized")
 
-    monkeypatch.setattr(FakeYTMusic, "get_home", rejected_home)
+    monkeypatch.setattr(FakeYTMusic, "get_account_info", rejected)
     response = client.put("/api/v1/ytmusic/account", json={"cookie": COOKIE})
     assert response.status_code == 422
     assert COOKIE not in response.text
     assert not ytmusic_account.auth_file().exists()
 
 
+def test_logged_out_cookie_is_rejected_even_though_home_opens(client):
+    # Главная YouTube Music открывается и без входа: проверка должна это видеть.
+    FakeYTMusic.logged_in = False
+    response = client.put("/api/v1/ytmusic/account", json={"cookie": COOKIE})
+    assert response.status_code == 422
+    assert not ytmusic_account.auth_file().exists()
+
+
+def test_home_is_not_served_after_login_is_lost(client):
+    connect(client)
+    FakeYTMusic.logged_in = False
+    response = client.get("/api/v1/ytmusic/home", params={"refresh": "true"})
+    assert response.status_code == 409
+    assert "устарел" in response.json()["message"]
+
+
 def test_network_failure_while_connecting_is_not_blamed_on_cookie(client, monkeypatch):
-    def unreachable_home(self, limit=3):
+    def unreachable(self):
         raise ConnectionError("timed out")
 
-    monkeypatch.setattr(FakeYTMusic, "get_home", unreachable_home)
+    monkeypatch.setattr(FakeYTMusic, "get_account_info", unreachable)
     response = client.put("/api/v1/ytmusic/account", json={"cookie": COOKIE})
     assert response.status_code == 502
     assert not ytmusic_account.auth_file().exists()
@@ -201,9 +225,9 @@ def test_home_is_cached_until_refresh(client):
     client.get("/api/v1/ytmusic/home")
     client.get("/api/v1/ytmusic/home")
     home_calls = [call for call in FakeYTMusic.calls if call[0] == "home"]
-    assert len(home_calls) == 2, "одна проверка при подключении и одна загрузка главной"
+    assert len(home_calls) == 1, "второй запрос взят из кеша"
     client.get("/api/v1/ytmusic/home", params={"refresh": "true"})
-    assert len([call for call in FakeYTMusic.calls if call[0] == "home"]) == 3
+    assert len([call for call in FakeYTMusic.calls if call[0] == "home"]) == 2
 
 
 def test_mix_opens_as_playable_songs(client):
