@@ -16,6 +16,8 @@ struct SonoraApp: App {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 dependencies.playback.handleAppDidEnterBackground()
+            } else if phase == .active {
+                Task { await dependencies.cleanUnusedDownloads() }
             }
         }
     }

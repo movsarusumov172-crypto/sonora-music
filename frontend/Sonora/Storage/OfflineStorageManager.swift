@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SwiftData
 
 /// Треки, которые пользователь явно сохранил на устройство.
@@ -19,6 +20,7 @@ final class OfflineStorageManager {
     private(set) var totalBytes = 0
     var errorMessage: String?
 
+    @ObservationIgnored private var isCleaningUnused = false
     @ObservationIgnored private var fileNames: [UUID: String] = [:]
     @ObservationIgnored private var downloadTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private let context: ModelContext
@@ -129,7 +131,53 @@ final class OfflineStorageManager {
         )
         context.insert(record)
         try context.save()
+        recordPlayback(track.id)
         reload()
+    }
+
+    /// Сохраняем время на устройстве даже при прослушивании без сети.
+    func recordPlayback(_ trackID: UUID) {
+        UserDefaults.standard.set(Date(), forKey: retentionKey(trackID))
+    }
+
+    private func retentionKey(_ trackID: UUID) -> String {
+        "offline-last-used-\(trackID.uuidString)"
+    }
+
+    /// При отсутствии сети или серверного файла офлайн-копия остаётся на телефоне.
+    func cleanUnused(isCurrent: @MainActor (UUID) -> Bool) async {
+        guard !isCleaningUnused else { return }
+        isCleaningUnused = true
+        defer { isCleaningUnused = false }
+        for track in savedTracks {
+            let key = retentionKey(track.id)
+            guard let lastUsed = UserDefaults.standard.object(forKey: key) as? Date else {
+                UserDefaults.standard.set(Date(), forKey: key)
+                continue
+            }
+            guard OfflineRetentionPolicy.canRemove(
+                lastUsed: lastUsed, now: Date(), isCurrent: isCurrent(track.id)
+            ) else { continue }
+            do {
+                let link = try await api.streamLink(trackID: track.id)
+                var request = URLRequest(url: link.streamURL)
+                request.httpMethod = "HEAD"
+                request.timeoutInterval = 10
+                let (_, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      let size = http.value(forHTTPHeaderField: "Content-Length"),
+                      let bytes = Int64(size), bytes > 0 else { continue }
+                let currentLastUsed = UserDefaults.standard.object(forKey: key) as? Date
+                guard currentLastUsed == lastUsed, isSaved(track.id),
+                      !isCurrent(track.id) else { continue }
+                remove(track.id)
+            } catch {
+                Logger(subsystem: "dev.sonora", category: "offline").warning(
+                    "Не удалось проверить серверную копию; файл сохранён на устройстве."
+                )
+                continue
+            }
+        }
     }
 
     // MARK: - Удаление

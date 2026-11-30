@@ -146,9 +146,15 @@ final class AppDependencies {
             playback.restoreLocalSession()
         }
         await refreshAll()
+        await cleanUnusedDownloads()
         if settings.restorePlaybackOnLaunch && settings.syncPlaybackWithServer {
             await playback.restoreServerSession { [library] id in library.track(id: id) }
         }
+    }
+
+    func cleanUnusedDownloads() async {
+        guard settings.isConfigured else { return }
+        await offline.cleanUnused { [playback] id in playback.currentTrack?.id == id }
     }
 
     func refreshAll() async {
@@ -190,7 +196,8 @@ final class AppDependencies {
         playback.onHistoryRecorded = { [history] in
             history.markStale()
         }
-        playback.onTrackStarted = { [listeningProfile] track in
+        playback.onTrackStarted = { [listeningProfile, offline] track in
+            offline.recordPlayback(track.id)
             listeningProfile.recordLibraryPlay(track)
         }
         playback.onMeaningfulPlay = { [weak self] track in
