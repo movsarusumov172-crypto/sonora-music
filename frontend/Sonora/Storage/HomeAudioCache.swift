@@ -18,6 +18,8 @@ final class HomeAudioCache {
 
     private(set) var totalBytes = 0
     private(set) var fileCount = 0
+    /// Песня скачалась: по ней заранее строится карта подсветки с «комбо».
+    @ObservationIgnored var onFileReady: ((String, URL) -> Void)?
 
     @ObservationIgnored private let api: MusicAPI
     @ObservationIgnored private let directory: URL
@@ -152,6 +154,7 @@ final class HomeAudioCache {
         values.isExcludedFromBackup = true
         try destination.setResourceValues(values)
         refreshUsage()
+        onFileReady?(videoID, destination)
     }
 
     // MARK: - Файлы

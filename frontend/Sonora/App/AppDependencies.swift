@@ -29,6 +29,8 @@ final class AppDependencies {
     let youtubeMusic: YouTubeMusicHomeStore
     /// Песни с главной YouTube Music, скачанные заранее.
     let homeAudio: HomeAudioCache
+    /// Карты подсветки скачанных песен.
+    let glowTimelines: GlowTimelineStore
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
     let storageWarning: String?
     /// Контейнер SwiftData живёт столько же, сколько его `mainContext` в офлайн-хранилище.
@@ -40,6 +42,7 @@ final class AppDependencies {
         let artworkDirectory: URL
         let offlineDirectory: URL
         let homeAudioDirectory: URL
+        let glowTimelineDirectory: URL
         let listeningProfile: URL
         let discoverSnapshot: URL
         let youtubeMusicSnapshot: URL
@@ -65,6 +68,12 @@ final class AppDependencies {
             isServerSyncEnabled: { [settings] in settings.syncPlaybackWithServer }
         )
         let homeAudio = HomeAudioCache(api: api, directory: locations.homeAudioDirectory)
+        let glowTimelines = GlowTimelineStore(directory: locations.glowTimelineDirectory)
+        // Песни с главной разбираются сразу после загрузки — до того, как их включат.
+        homeAudio.onFileReady = { videoID, url in
+            glowTimelines.prepare(key: GlowTimelineStore.key(videoID: videoID), fileURL: url)
+        }
+        self.glowTimelines = glowTimelines
 
         self.settings = settings
         self.api = api
@@ -112,6 +121,7 @@ final class AppDependencies {
                 api: api,
                 offline: offline,
                 homeAudio: homeAudio,
+                glowTimelines: glowTimelines,
                 stateStore: stateStore,
                 nowPlaying: NowPlayingManager(),
                 audioSession: AudioSessionManager(),
@@ -212,6 +222,7 @@ final class AppDependencies {
         library.removeCachedSnapshot()
         discover.removeCachedSnapshot()
         youtubeMusic.removeCachedSnapshot()
+        glowTimelines.removeAll()
         URLCache.shared.removeAllCachedResponses()
     }
 
@@ -274,6 +285,11 @@ final class AppDependencies {
             offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true),
             // Тоже в Application Support: запас на случай без сети система не должна стирать.
             homeAudioDirectory: support.appendingPathComponent("HomeAudio", isDirectory: true),
+            // Карты подсветки — в кеше: если система их сотрёт, они построятся заново.
+            glowTimelineDirectory: caches.appendingPathComponent(
+                "GlowTimelines",
+                isDirectory: true
+            ),
             listeningProfile: support.appendingPathComponent("listening-profile.json"),
             discoverSnapshot: caches.appendingPathComponent("discover-snapshot.json"),
             youtubeMusicSnapshot: caches.appendingPathComponent("youtube-music-home.json")

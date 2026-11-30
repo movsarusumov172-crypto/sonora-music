@@ -47,6 +47,8 @@ struct PlaybackDependencies {
     let offline: OfflineStorageManager
     /// Песни с главной, скачанные заранее.
     let homeAudio: HomeAudioCache
+    /// Карты подсветки скачанных песен.
+    let glowTimelines: GlowTimelineStore
     let stateStore: PlaybackStateStore
     let nowPlaying: NowPlayingManager
     let audioSession: AudioSessionManager
@@ -81,7 +83,7 @@ final class AudioPlaybackManager {
     var errorMessage: String?
     let progress = PlaybackProgress()
     /// Громкость играющего звука для подсветки за обложкой; читается интерфейсом каждый кадр.
-    @ObservationIgnored let levelMeter = AudioLevelMeter()
+    @ObservationIgnored private let levelMeter = AudioLevelMeter()
 
     var currentTrack: Track? { queue.currentTrack }
 
@@ -111,6 +113,9 @@ final class AudioPlaybackManager {
 
     init(dependencies: PlaybackDependencies) {
         self.dependencies = dependencies
+        sessionAudioCache.onFileReady = { [glowTimelines = dependencies.glowTimelines] id, url in
+            glowTimelines.prepare(key: GlowTimelineStore.key(videoID: id), fileURL: url)
+        }
         player.automaticallyWaitsToMinimizeStalling = true
         configureAudioSession()
         configureRemoteCommands()
@@ -469,6 +474,26 @@ final class AudioPlaybackManager {
         }
         guard generation == loadGeneration, !Task.isCancelled else { return }
         install(AVPlayerItem(url: url), request: request)
+        // Песня уже на телефоне — строим карту подсветки, чтобы было «комбо».
+        let glowKey = GlowTimelineStore.key(for: track)
+        if url.isFileURL {
+            dependencies.glowTimelines.prepare(key: glowKey, fileURL: url)
+        } else {
+            dependencies.glowTimelines.loadStored(key: glowKey)
+        }
+    }
+
+    /// Свет для подсветки за обложкой прямо сейчас. «Комбо» — только по карте скачанной
+    /// песни: на лету оно узнаёт о мощном месте с опозданием в секунду-две.
+    func currentGlowLevels() -> GlowLevels {
+        guard let track = currentTrack else { return .silent }
+        let key = GlowTimelineStore.key(for: track)
+        if let timeline = dependencies.glowTimelines.timeline(for: key) {
+            return timeline.levels(at: player.currentTime().seconds)
+        }
+        var live = levelMeter.levels
+        live.intensity = 0
+        return live
     }
 
     /// Сохранённый на устройство файл или свежая подписанная ссылка на поток.

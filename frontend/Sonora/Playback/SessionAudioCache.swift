@@ -11,6 +11,8 @@ final class SessionAudioCache {
         .appendingPathComponent("sonora-session-audio", isDirectory: true)
     private let logger = Logger(subsystem: "dev.sonora", category: "session-audio")
     private var tasks: [String: Task<Void, Never>] = [:]
+    /// Песня целиком на телефоне: по ней можно построить карту подсветки.
+    var onFileReady: ((String, URL) -> Void)?
 
     init() {
         do {
@@ -56,9 +58,9 @@ final class SessionAudioCache {
                     return
                 }
                 try self.makeRoom(for: size)
-                try FileManager.default.moveItem(
-                    at: file.fileURL, to: self.directory.appendingPathComponent(videoID + ".m4a")
-                )
+                let cachedURL = self.directory.appendingPathComponent(videoID + ".m4a")
+                try FileManager.default.moveItem(at: file.fileURL, to: cachedURL)
+                self.onFileReady?(videoID, cachedURL)
             } catch {
                 self.logger.info("Временный кеш недоступен: \(error.localizedDescription)")
             }

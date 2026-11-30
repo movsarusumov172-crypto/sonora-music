@@ -168,7 +168,6 @@ struct FullPlayerView: View {
                     track: track,
                     side: side,
                     color: backgroundColor,
-                    meter: playback.levelMeter,
                     isActive: playback.isPlaying
                 )
             }

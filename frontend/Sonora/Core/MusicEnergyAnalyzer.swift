@@ -54,6 +54,9 @@ struct MusicEnergyAnalyzer {
     static let intensityFallSeconds: Float = 2.5
 
     private(set) var levels = GlowLevels.silent
+    /// Насколько мощно место прямо сейчас, без плавного набора: нужно карте песни
+    /// (`GlowTimeline`), которая сама решает, как заранее подвести к нему свет.
+    private(set) var comboTarget: Float = 0
 
     private var sampleRate: Float = 0
     private var lowPassState: [Float] = []
@@ -92,7 +95,7 @@ struct MusicEnergyAnalyzer {
             beatRate, toward: impulse, seconds: seconds, over: Self.comboWindowSeconds
         )
 
-        let comboTarget = level < Self.silenceLevel ? 0 : comboStrength()
+        comboTarget = level < Self.silenceLevel ? 0 : comboStrength()
         let intensitySeconds = comboTarget > intensity
             ? Self.intensityRiseSeconds
             : Self.intensityFallSeconds

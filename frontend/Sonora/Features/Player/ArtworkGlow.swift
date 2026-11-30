@@ -6,6 +6,7 @@ import SwiftUI
 /// - дыхание — яркость по тому, насколько сейчас громче обычного для этой песни;
 /// - удары баса — короткие вспышки;
 /// - «комбо» на мощных местах — свечение раздувается, и по краям расходятся волны света.
+///   Есть только у скачанных песен: по их карте свет заранее подводится к мощному месту.
 ///
 /// На паузе и с «Уменьшением движения» подсветка горит ровно и слабо.
 struct ArtworkGlow: View {
@@ -13,8 +14,9 @@ struct ArtworkGlow: View {
     let side: CGFloat
     /// Основной цвет обложки — им светятся волны.
     let color: Color
-    let meter: AudioLevelMeter
     let isActive: Bool
+
+    @Environment(AudioPlaybackManager.self) private var playback
 
     static let restingOpacity = 0.3
     static let breathingOpacity = 0.3
@@ -44,7 +46,7 @@ struct ArtworkGlow: View {
         let isAnimating = isActive && !reduceMotion
         TimelineView(.animation(minimumInterval: Self.frameInterval, paused: !isAnimating)) {
             context in
-            let levels = isAnimating ? meter.levels : .silent
+            let levels = isAnimating ? playback.currentGlowLevels() : .silent
             ZStack {
                 ripples(intensity: CGFloat(levels.intensity), date: context.date)
                 glow
