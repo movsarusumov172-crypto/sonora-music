@@ -7,16 +7,19 @@
 следующие в очереди).
 """
 
+import asyncio
 import logging
 import re
 import threading
 import time
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import httpx
 import yt_dlp
 from fastapi import HTTPException
+from starlette.concurrency import run_in_threadpool
 
 from app.media import YOUTUBE_AUDIO_FORMAT
 
@@ -25,9 +28,20 @@ logger = logging.getLogger(__name__)
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 # Ссылки googlevideo живут около 6 часов; берём с запасом.
 URL_TTL_SECONDS = 4 * 60 * 60
-# Сколько ссылок готовится одновременно: каждая — запрос yt-dlp к YouTube.
-PREFETCH_WORKERS = 3
+# Сколько ссылок готовится заранее одновременно: каждая — запуск yt-dlp (и deno для
+# защиты YouTube), а у сервера 2 ядра. 15 одновременных запусков душили друг друга
+# так, что звук не приходил и за минуту (замер 2026-11-30).
+PREFETCH_WORKERS = 2
+# Столько же — для песен, которые человек включил прямо сейчас; остальные ждут.
+PLAYBACK_RESOLVE_SLOTS = 2
+# nginx-код «клиент ушёл»: песню уже переключили, звук никому не нужен.
+CLIENT_CLOSED_REQUEST = 499
 MAX_PREFETCH_IDS = 50
+# Больше в очереди не держим: при быстром листании песни устаревают раньше, чем до них
+# дойдёт очередь, а каждая — это запрос yt-dlp к YouTube.
+MAX_QUEUED_PREFETCH = 30
+# Ссылок в памяти не больше этого: устаревшие и самые старые выбрасываются.
+MAX_CACHED_SOURCES = 2000
 WAIT_FOR_OTHER_RESOLVE_SECONDS = 60
 EXTRACT_SOCKET_TIMEOUT_SECONDS = 30
 UPSTREAM_CONNECT_TIMEOUT_SECONDS = 10.0
@@ -43,12 +57,44 @@ class AudioSource:
 
 _cache: dict[str, AudioSource] = {}
 _in_flight: dict[str, threading.Event] = {}
+# Поставлены в подготовку, но ещё не начаты: повторная просьба их не дублирует.
+_queued: set[str] = set()
 _lock = threading.Lock()
 _executor = ThreadPoolExecutor(max_workers=PREFETCH_WORKERS, thread_name_prefix="yt-audio")
 
 
+_playback_slots = asyncio.Semaphore(PLAYBACK_RESOLVE_SLOTS)
+
+
 def is_valid_video_id(video_id: str) -> bool:
     return bool(VIDEO_ID_PATTERN.match(video_id))
+
+
+async def resolve_for_listener(
+    video_id: str, is_gone: Callable[[], Awaitable[bool]]
+) -> AudioSource:
+    """Ссылка для песни, которую человек включил.
+
+    Готовая ссылка отдаётся сразу. Новых получений идёт не больше `PLAYBACK_RESOLVE_SLOTS`
+    одновременно; если пока песня ждала своей очереди, её уже переключили, yt-dlp для неё
+    не запускается: при быстром листании сервер иначе готовил бы песни, которые никто
+    не дослушает.
+    """
+    cached = _fresh_cached(video_id)
+    if cached:
+        return cached
+    async with _playback_slots:
+        if await is_gone():
+            raise HTTPException(CLIENT_CLOSED_REQUEST, "Песню уже переключили")
+        return await run_in_threadpool(resolve, video_id)
+
+
+def _fresh_cached(video_id: str) -> AudioSource | None:
+    with _lock:
+        cached = _cache.get(video_id)
+        if cached and time.monotonic() - cached.resolved_at < URL_TTL_SECONDS:
+            return cached
+    return None
 
 
 def resolve(video_id: str) -> AudioSource:
@@ -74,6 +120,7 @@ def resolve(video_id: str) -> AudioSource:
             source = _extract(video_id)
             with _lock:
                 _cache[video_id] = source
+                _prune_cache()
             return source
         finally:
             with _lock:
@@ -94,16 +141,35 @@ def prefetch(video_ids: list[str]) -> int:
         with _lock:
             cached = _cache.get(video_id)
             is_fresh = cached and time.monotonic() - cached.resolved_at < URL_TTL_SECONDS
-            if is_fresh or video_id in _in_flight:
+            if is_fresh or video_id in _in_flight or video_id in _queued:
                 continue
+            if len(_queued) >= MAX_QUEUED_PREFETCH:
+                break
+            _queued.add(video_id)
         _executor.submit(_prefetch_one, video_id)
         scheduled += 1
     return scheduled
 
 
+def _prune_cache() -> None:
+    """Вызывается под `_lock`. Сначала уходят устаревшие ссылки, потом самые старые."""
+    if len(_cache) <= MAX_CACHED_SOURCES:
+        return
+    now = time.monotonic()
+    expired = [key for key, source in _cache.items() if now - source.resolved_at >= URL_TTL_SECONDS]
+    for video_id in expired:
+        del _cache[video_id]
+    overflow = len(_cache) - MAX_CACHED_SOURCES
+    if overflow > 0:
+        oldest = sorted(_cache, key=lambda key: _cache[key].resolved_at)[:overflow]
+        for video_id in oldest:
+            del _cache[video_id]
+
+
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _queued.clear()
 
 
 _upstream: httpx.AsyncClient | None = None
@@ -127,6 +193,8 @@ def upstream_client() -> httpx.AsyncClient:
 
 
 def _prefetch_one(video_id: str) -> None:
+    with _lock:
+        _queued.discard(video_id)
     try:
         resolve(video_id)
     except HTTPException as error:

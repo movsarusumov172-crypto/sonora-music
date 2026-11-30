@@ -26,6 +26,7 @@ final class PlaybackStateStore {
     private var lastServerSync = Date.distantPast
     private var lastSyncedQueue: QueueState?
     private var syncTask: Task<Void, Never>?
+    private var pendingSync: PendingSync?
     private let logger = Logger(subsystem: "Sonora", category: "PlaybackState")
 
     init(api: MusicAPI, fileURL: URL, isServerSyncEnabled: @escaping @MainActor () -> Bool) {
@@ -96,13 +97,28 @@ final class PlaybackStateStore {
             positionSeconds: positionSeconds,
             isPlaying: isPlaying
         )
-        let includeQueue = queueState != lastSyncedQueue
-        // Запросы идут по очереди, чтобы старое состояние не перезаписало новое.
-        let previousTask = syncTask
+        // Отправляется только самое свежее состояние: при быстром листании промежуточные
+        // песни серверу не нужны, а цепочка из десятков запросов только догоняла бы их.
+        pendingSync = PendingSync(queue: queueState, update: update)
+        guard syncTask == nil else { return }
         syncTask = Task { [weak self] in
-            await previousTask?.value
-            await self?.send(queueState, update: update, includeQueue: includeQueue)
+            await self?.sendPendingStates()
         }
+    }
+
+    private struct PendingSync {
+        let queue: QueueState
+        let update: PlaybackUpdate
+    }
+
+    /// Запросы идут по одному, чтобы старое состояние не перезаписало новое.
+    private func sendPendingStates() async {
+        while let next = pendingSync {
+            pendingSync = nil
+            let includeQueue = next.queue != lastSyncedQueue
+            await send(next.queue, update: next.update, includeQueue: includeQueue)
+        }
+        syncTask = nil
     }
 
     func fetchServerSession() async throws -> (queue: QueueState, state: PlaybackState) {

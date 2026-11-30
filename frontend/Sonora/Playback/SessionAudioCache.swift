@@ -45,6 +45,12 @@ final class SessionAudioCache {
     func cache(videoID: String, from url: URL) {
         guard YouTubeVideoID.isValid(videoID), file(for: videoID) == nil,
               tasks[videoID] == nil else { return }
+        // Нужна только песня, которая играет сейчас: докачка прежней уже не пригодится,
+        // а при быстром листании загрузки иначе копились бы десятками.
+        for (otherID, task) in tasks where otherID != videoID {
+            task.cancel()
+            tasks[otherID] = nil
+        }
         tasks[videoID] = Task { [weak self] in
             guard let self else { return }
             defer { self.tasks[videoID] = nil }

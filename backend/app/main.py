@@ -16,7 +16,6 @@ from redis.exceptions import RedisError
 from rq import Queue
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import (
@@ -747,7 +746,7 @@ async def youtube_audio_stream(
 async def _open_youtube_audio(video_id: str, request: Request):
     """Открывает поток от googlevideo. Протухшую ссылку один раз получаем заново."""
     for attempt in range(2):
-        source = await run_in_threadpool(youtube_audio.resolve, video_id)
+        source = await youtube_audio.resolve_for_listener(video_id, request.is_disconnected)
         headers = dict(source.headers)
         # Звук отдаём как есть: со сжатием не совпала бы длина файла для перемотки.
         headers["Accept-Encoding"] = "identity"

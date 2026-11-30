@@ -300,13 +300,15 @@ final class APIClient: MusicAPI {
     private func perform(_ endpoint: APIEndpoint) async throws -> Data {
         let request = try makeRequest(for: endpoint)
         // Повторяем только чтение: повтор POST может, например, создать второй плейлист.
+        // Исключение — 429 от nginx: такой запрос до сервера не дошёл, повтор безопасен.
         let canRetry = endpoint.method == .get
         var attempt = 1
         while true {
             do {
                 return try await send(request)
             } catch let error as APIError
-                where canRetry && error.isRetryable && attempt < Self.maxRetryAttempts
+                where (canRetry && error.isRetryable || error.isRateLimited)
+                    && attempt < Self.maxRetryAttempts
             {
                 let delay = Self.retryBaseDelayMilliseconds * UInt64(attempt) * 1_000_000
                 try await Task.sleep(nanoseconds: delay)

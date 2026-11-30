@@ -31,6 +31,16 @@ enum APIError: LocalizedError, Equatable {
         }
     }
 
+    /// Сервер попросил притормозить (nginx: слишком много запросов с одного адреса).
+    var isRateLimited: Bool {
+        if case .server(status: Self.tooManyRequestsStatus, _, _) = self {
+            return true
+        }
+        return false
+    }
+
+    static let tooManyRequestsStatus = 429
+
     /// Ошибки, после которых имеет смысл повторить запрос на слабой связи.
     var isRetryable: Bool {
         switch self {

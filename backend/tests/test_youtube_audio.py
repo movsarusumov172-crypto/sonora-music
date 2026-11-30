@@ -158,3 +158,110 @@ def test_resolve_uses_cache_and_waits_for_running_resolve(monkeypatch):
     assert all(result.url == "https://upstream.test/audio" for result in results)
     youtube_audio.resolve(VIDEO_ID)
     assert calls == [VIDEO_ID], "повторный запрос — из кеша"
+
+
+def test_prefetch_does_not_queue_the_same_song_twice(monkeypatch):
+    submitted = []
+
+    class HoldingExecutor:
+        """Ничего не запускает: песни остаются «в очереди», как при занятых потоках."""
+
+        def submit(self, function, video_id):
+            submitted.append(video_id)
+
+    monkeypatch.setattr(youtube_audio, "_executor", HoldingExecutor())
+    monkeypatch.setattr(youtube_audio, "_queued", set())
+
+    assert youtube_audio.prefetch([VIDEO_ID, "zyxwvutsrqp"]) == 2
+    assert youtube_audio.prefetch([VIDEO_ID, "zyxwvutsrqp"]) == 0
+    assert submitted == [VIDEO_ID, "zyxwvutsrqp"]
+
+
+def test_prefetch_queue_has_a_ceiling(monkeypatch):
+    class HoldingExecutor:
+        def submit(self, function, video_id):
+            pass
+
+    monkeypatch.setattr(youtube_audio, "_executor", HoldingExecutor())
+    monkeypatch.setattr(youtube_audio, "_queued", set())
+    many = [f"{index:011d}" for index in range(youtube_audio.MAX_QUEUED_PREFETCH + 10)]
+
+    scheduled = youtube_audio.prefetch(many[:25]) + youtube_audio.prefetch(many[25:])
+
+    assert scheduled == youtube_audio.MAX_QUEUED_PREFETCH
+
+
+def test_link_cache_drops_expired_then_oldest(monkeypatch):
+    monkeypatch.setattr(youtube_audio, "MAX_CACHED_SOURCES", 3)
+    now = time.monotonic()
+
+    def source(age):
+        return youtube_audio.AudioSource(url="u", headers={}, resolved_at=now - age)
+
+    with youtube_audio._lock:
+        youtube_audio._cache.clear()
+        youtube_audio._cache.update(
+            {
+                "expired0000": source(youtube_audio.URL_TTL_SECONDS + 1),
+                "oldest00000": source(300),
+                "middle00000": source(200),
+                "newest00000": source(100),
+                "fresh000000": source(0),
+            }
+        )
+        youtube_audio._prune_cache()
+        remaining = set(youtube_audio._cache)
+
+    assert remaining == {"middle00000", "newest00000", "fresh000000"}
+
+
+def test_switched_away_song_is_not_resolved(monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    calls = []
+    monkeypatch.setattr(youtube_audio, "resolve", lambda video_id: calls.append(video_id))
+
+    async def gone():
+        return True
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(youtube_audio.resolve_for_listener(VIDEO_ID, gone))
+
+    assert error.value.status_code == youtube_audio.CLIENT_CLOSED_REQUEST
+    assert calls == [], "песню переключили — yt-dlp не запускается"
+
+
+def test_only_a_few_songs_are_resolved_at_once(monkeypatch):
+    import asyncio
+    import threading
+
+    running = 0
+    peak = 0
+    guard = threading.Lock()
+
+    def slow_resolve(video_id):
+        nonlocal running, peak
+        with guard:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with guard:
+            running -= 1
+        return youtube_audio.AudioSource(url="u", headers={}, resolved_at=time.monotonic())
+
+    monkeypatch.setattr(youtube_audio, "resolve", slow_resolve)
+
+    async def listening():
+        return False
+
+    async def many():
+        # Семафор создаётся заново внутри цикла событий теста.
+        youtube_audio._playback_slots = asyncio.Semaphore(youtube_audio.PLAYBACK_RESOLVE_SLOTS)
+        ids = [f"{index:011d}" for index in range(8)]
+        await asyncio.gather(*(youtube_audio.resolve_for_listener(i, listening) for i in ids))
+
+    asyncio.run(many())
+
+    assert peak <= youtube_audio.PLAYBACK_RESOLVE_SLOTS

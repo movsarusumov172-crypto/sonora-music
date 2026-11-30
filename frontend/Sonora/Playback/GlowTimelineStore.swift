@@ -16,7 +16,10 @@ final class GlowTimelineStore {
 
     private let directory: URL
     private var timelines: [String: GlowTimeline] = [:]
-    private var building: Set<String> = []
+    /// Песни ждут разбора по одной: разбор нагружает процессор, а при быстром листании
+    /// и автозагрузке с главной их набирается много сразу.
+    private var pending: [(key: String, fileURL: URL)] = []
+    private var currentKey: String?
     private let logger = Logger(subsystem: "Sonora", category: "GlowTimeline")
 
     init(directory: URL) {
@@ -46,18 +49,34 @@ final class GlowTimelineStore {
         timelines[key] = timeline
     }
 
-    /// Строит карту по скачанному файлу, если её ещё нет.
-    func prepare(key: String, fileURL: URL) {
-        guard fileURL.isFileURL, !building.contains(key) else { return }
+    /// Ставит песню в очередь на разбор, если карты ещё нет.
+    /// `isPlayingNow` — песня играет: её разбор идёт раньше песен, скачанных заранее.
+    func prepare(key: String, fileURL: URL, isPlayingNow: Bool = false) {
+        guard fileURL.isFileURL, currentKey != key else { return }
         loadStored(key: key)
         guard timelines[key] == nil else { return }
-        building.insert(key)
+        pending.removeAll { $0.key == key }
+        if isPlayingNow {
+            pending.insert((key, fileURL), at: 0)
+        } else {
+            pending.append((key, fileURL))
+        }
+        buildNext()
+    }
+
+    private func buildNext() {
+        guard currentKey == nil, !pending.isEmpty else { return }
+        let next = pending.removeFirst()
+        currentKey = next.key
         Task {
-            defer { building.remove(key) }
+            defer {
+                currentKey = nil
+                buildNext()
+            }
             do {
-                let timeline = try await Self.buildTimeline(from: fileURL)
-                timelines[key] = timeline
-                saveToDisk(timeline, key: key)
+                let timeline = try await Self.buildTimeline(from: next.fileURL)
+                timelines[next.key] = timeline
+                saveToDisk(timeline, key: next.key)
             } catch {
                 // Без карты песня всё равно светится — только без «комбо».
                 logger.info("Карта подсветки не построена: \(error.localizedDescription)")
@@ -67,6 +86,7 @@ final class GlowTimelineStore {
 
     func removeAll() {
         timelines = [:]
+        pending = []
         do {
             if FileManager.default.fileExists(atPath: directory.path) {
                 try FileManager.default.removeItem(at: directory)

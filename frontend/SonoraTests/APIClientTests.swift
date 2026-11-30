@@ -173,6 +173,20 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    func testRetriesPostRejectedByRateLimit() async throws {
+        let link = """
+        {"stream_url": "https://example.com/a.m4a", "expires_at": "2026-12-01T00:00:00Z"}
+        """
+        StubURLProtocol.reset(responses: [
+            .init(status: 429, body: Data()),
+            .init(status: 200, body: Data(link.utf8)),
+        ])
+
+        _ = try await client.youtubeAudioLink(videoID: "abcdefghijk")
+
+        XCTAssertEqual(StubURLProtocol.requests.count, 2, "429 — запрос до сервера не дошёл")
+    }
+
     func testFailsWithoutConfiguredServer() async {
         let unconfigured = APIClient(connectionStore: ConnectionStore())
         do {

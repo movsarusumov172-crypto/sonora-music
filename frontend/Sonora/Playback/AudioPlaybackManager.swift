@@ -102,6 +102,7 @@ final class AudioPlaybackManager {
     @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
     @ObservationIgnored private var itemObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var settleTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private var recoveryAttempts = 0
@@ -114,7 +115,10 @@ final class AudioPlaybackManager {
     init(dependencies: PlaybackDependencies) {
         self.dependencies = dependencies
         sessionAudioCache.onFileReady = { [glowTimelines = dependencies.glowTimelines] id, url in
-            glowTimelines.prepare(key: GlowTimelineStore.key(videoID: id), fileURL: url)
+            // Докачивается только играющая песня, поэтому её разбор — без очереди.
+            glowTimelines.prepare(
+                key: GlowTimelineStore.key(videoID: id), fileURL: url, isPlayingNow: true
+            )
         }
         player.automaticallyWaitsToMinimizeStalling = true
         configureAudioSession()
@@ -321,6 +325,7 @@ final class AudioPlaybackManager {
     func clearQueue() {
         finishListeningSession(completed: false)
         loadTask?.cancel()
+        settleTask?.cancel()
         removeItemObservers()
         player.replaceCurrentItem(with: nil)
         queue.clear()
@@ -427,6 +432,7 @@ final class AudioPlaybackManager {
 
     private func loadCurrentTrack(_ request: LoadRequest) {
         loadTask?.cancel()
+        settleTask?.cancel()
         removeItemObservers()
         player.replaceCurrentItem(with: nil)
         hasFailedItem = false
@@ -439,7 +445,6 @@ final class AudioPlaybackManager {
             beginListeningSession(for: track, at: request.startPosition)
             loadNowPlayingArtwork(for: track)
             onTrackStarted?(track)
-            prefetchUpcomingYouTubeAudio()
         }
 
         loadGeneration += 1
@@ -474,12 +479,35 @@ final class AudioPlaybackManager {
         }
         guard generation == loadGeneration, !Task.isCancelled else { return }
         install(AVPlayerItem(url: url), request: request)
-        // Песня уже на телефоне — строим карту подсветки, чтобы было «комбо».
-        let glowKey = GlowTimelineStore.key(for: track)
-        if url.isFileURL {
-            dependencies.glowTimelines.prepare(key: glowKey, fileURL: url)
-        } else {
-            dependencies.glowTimelines.loadStored(key: glowKey)
+        // Готовая карта подсветки подхватывается сразу: это только чтение из кеша.
+        dependencies.glowTimelines.loadStored(key: GlowTimelineStore.key(for: track))
+        scheduleSettledWork(for: track, url: url, generation: generation)
+    }
+
+    /// Сколько песня должна играть, прежде чем для неё начнётся фоновая работа.
+    /// Пока человек быстро листает, лишние загрузки и разборы не запускаются.
+    static let settleSeconds: Double = 1.5
+
+    /// Фоновая работа для песни, на которой человек остановился: докачать её целиком,
+    /// подготовить на сервере следующие и построить карту подсветки.
+    private func scheduleSettledWork(for track: Track, url: URL, generation: Int) {
+        settleTask?.cancel()
+        settleTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(Self.settleSeconds))
+            } catch {
+                return
+            }
+            guard let self, generation == self.loadGeneration else { return }
+            self.prefetchUpcomingYouTubeAudio()
+            if url.isFileURL {
+                self.dependencies.glowTimelines.prepare(
+                    key: GlowTimelineStore.key(for: track), fileURL: url, isPlayingNow: true
+                )
+            } else if let videoID = track.youtubeVideoID {
+                // Карта построится, когда песня докачается (onFileReady).
+                self.sessionAudioCache.cache(videoID: videoID, from: url)
+            }
         }
     }
 
@@ -509,9 +537,7 @@ final class AudioPlaybackManager {
             if let cached = sessionAudioCache.file(for: videoID) {
                 return cached
             }
-            let url = try await dependencies.api.youtubeAudioLink(videoID: videoID).streamURL
-            sessionAudioCache.cache(videoID: videoID, from: url)
-            return url
+            return try await dependencies.api.youtubeAudioLink(videoID: videoID).streamURL
         }
         return try await dependencies.api.streamLink(trackID: track.id).streamURL
     }
