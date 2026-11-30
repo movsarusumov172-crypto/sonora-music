@@ -58,8 +58,8 @@ final class AudioLevelMeter: @unchecked Sendable {
             unprepare: nil,
             process: tapProcess
         )
-        // Функция отдаёт перехват с +1 владением: забираем его в ARC через takeRetainedValue.
-        var tap: Unmanaged<MTAudioProcessingTap>?
+        // В текущем SDK перехват приходит как обычный объект под ARC (раньше был Unmanaged).
+        var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(
             kCFAllocatorDefault,
             &callbacks,
@@ -71,7 +71,7 @@ final class AudioLevelMeter: @unchecked Sendable {
             logger.info("Не удалось создать перехват звука: код \(status)")
             return nil
         }
-        return tap.takeRetainedValue()
+        return tap
     }
 
     fileprivate func setSampleFormat(isFloat: Bool) {
