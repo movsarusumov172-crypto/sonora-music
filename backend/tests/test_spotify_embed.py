@@ -21,6 +21,9 @@ def test_embed_reads_tracks_and_filters_short(monkeypatch):
     ))
     result = spotify_embed.playlist("a" * 22)
     assert [item["title"] for item in result["items"]] == ["Song"]
+    from app.schemas import YouTubePlaylistOut
+
+    YouTubePlaylistOut.model_validate(result)
     assert result["truncated"] is True
     assert result["items"][0]["can_import"] is False
 

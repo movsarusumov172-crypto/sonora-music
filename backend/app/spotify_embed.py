@@ -67,7 +67,8 @@ def playlist(playlist_id: str) -> dict:
             "duration_seconds": duration / 1000 if isinstance(duration, (int, float)) else None,
             "artwork_url": None, "source": "spotify", "source_id": str(position),
             "source_url": None, "track_id": None, "available_locally": False,
-            "can_import": False,
+            "can_import": False, "source_label": "Spotify", "search_category": None,
+            "channel": None, "published_at": None, "album": None, "release_year": None,
         })
     return {
         "id": playlist_id, "title": entity.get("title") or "Плейлист Spotify",
