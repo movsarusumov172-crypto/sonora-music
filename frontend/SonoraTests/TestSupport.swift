@@ -107,6 +107,10 @@ final class TestMusicAPI: MusicAPI, @unchecked Sendable {
         try await onSimilarArtists(artist, title)
     }
 
+    func spotifyPlaylist(id: String) async throws -> YouTubePlaylist {
+        throw Self.unexpected("spotifyPlaylist")
+    }
+
     func deezerPlaylist(id: String) async throws -> YouTubePlaylist {
         throw Self.unexpected("deezerPlaylist")
     }

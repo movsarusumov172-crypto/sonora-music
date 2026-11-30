@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PlaylistImportSheet: View {
+    var spotifyPlaylistID: String? = nil
     @Environment(SearchViewModel.self) private var search
     @Environment(PhoneDownloadService.self) private var downloads
     @Environment(ImportService.self) private var imports
@@ -15,6 +16,7 @@ struct PlaylistImportSheet: View {
     @State private var isImportingFile = false
     @State private var isSearching = false
     @State private var message: String?
+    @State private var spotifyNotice: String?
 
     var body: some View {
         NavigationStack {
@@ -28,6 +30,9 @@ struct PlaylistImportSheet: View {
                     Text("Список песен")
                 } footer: {
                     Text("Текст: исполнитель - название, по одной песне на строку. Поддерживаются CSV и JSON Spotify.")
+                }
+                if let spotifyNotice {
+                    Section { Text(spotifyNotice).font(.footnote) }
                 }
                 if let message {
                     Section { Text(message).foregroundStyle(.red) }
@@ -84,6 +89,7 @@ struct PlaylistImportSheet: View {
                     .disabled(selectedMatches.isEmpty || isSearching)
                 }
             }
+            .task { await loadSpotify() }
             .navigationTitle("Импорт плейлиста")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Закрыть") { dismiss() } }
@@ -101,6 +107,19 @@ struct PlaylistImportSheet: View {
                     message = "Не удалось открыть файл: \(error.localizedDescription)"
                 }
             }
+        }
+    }
+
+    private func loadSpotify() async {
+        guard let spotifyPlaylistID else { return }
+        do {
+            let playlist = try await search.spotifyPlaylist(id: spotifyPlaylistID)
+            let parsed = playlist.items.map { ImportedPlaylistEntry(title: $0.title, artist: $0.artist) }
+            entries = parsed
+            selected = Set(parsed.map(\.id))
+            spotifyNotice = "Spotify показал \(parsed.count) песен. Список может быть неполным; песни короче минуты исключены."
+        } catch {
+            message = "Не удалось открыть плейлист Spotify: \(error.localizedDescription)"
         }
     }
 

@@ -4,6 +4,13 @@ import XCTest
 /// Поиск: источник и режим намерения уходят на сервер как есть.
 @MainActor
 final class SearchViewModelTests: XCTestCase {
+    func testRecognizesOnlySpotifyPlaylistLinks() {
+        let id = "37i9dQZEVXbMDoHDwVN2tF"
+        XCTAssertEqual(SearchViewModel.spotifyPlaylistID(from: "https://open.spotify.com/playlist/\(id)?si=test"), id)
+        XCTAssertNil(SearchViewModel.spotifyPlaylistID(from: "https://open.spotify.com.evil.test/playlist/\(id)"))
+        XCTAssertNil(SearchViewModel.spotifyPlaylistID(from: "https://open.spotify.com/track/\(id)"))
+    }
+
     func testRecognizesDeezerPlaylistLinks() async {
         XCTAssertEqual(
             SearchViewModel.deezerPlaylistID(from: "https://www.deezer.com/ru/playlist/908622995"),

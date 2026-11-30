@@ -103,6 +103,23 @@ final class SearchViewModel {
         return try await api.youtubePlaylist(id: playlistID)
     }
 
+    func spotifyPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await api.spotifyPlaylist(id: id)
+    }
+
+    static func spotifyPlaylistID(from value: String) -> String? {
+        guard let url = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme?.lowercased() == "https", url.host?.lowercased() == "open.spotify.com",
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return nil }
+        let parts = url.path.split(separator: "/")
+        guard parts.count == 2, parts[0] == "playlist" else { return nil }
+        let id = String(parts[1])
+        guard id.count == 22, id.unicodeScalars.allSatisfy({
+            (48...57).contains($0.value) || (65...90).contains($0.value) || (97...122).contains($0.value)
+        }) else { return nil }
+        return id
+    }
+
     func deezerPlaylist(id: String) async throws -> YouTubePlaylist {
         try await api.deezerPlaylist(id: id)
     }
@@ -168,7 +185,8 @@ final class SearchViewModel {
             state = .idle
             return
         }
-        guard Self.youtubePlaylistID(from: text) == nil,
+        guard Self.spotifyPlaylistID(from: text) == nil,
+              Self.youtubePlaylistID(from: text) == nil,
               Self.deezerPlaylistID(from: text) == nil,
               !Self.isDeezerShortLink(text) else {
             state = .idle

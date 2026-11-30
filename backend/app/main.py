@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import deezer, discover, musicbrainz, related_artists, search_intent, youtube_audio
+from app import deezer, discover, musicbrainz, related_artists, search_intent, spotify_embed, youtube_audio
 from app.config import settings
 from app.database import get_db
 from app.direct_import import ImportErrorDetail, validate_url
@@ -629,6 +629,13 @@ def youtube_playlist(playlist_id: str):
     if not re.fullmatch(r"[A-Za-z0-9_-]{10,80}", playlist_id):
         raise HTTPException(422, "Некорректный идентификатор плейлиста YouTube")
     return YouTubeProvider().playlist(playlist_id)
+
+
+@app.get(PREFIX + "/spotify/playlists/{playlist_id}", response_model=YouTubePlaylistOut)
+def spotify_playlist(playlist_id: str):
+    if not re.fullmatch(r"[A-Za-z0-9]{22}", playlist_id):
+        raise HTTPException(422, "Некорректный ID плейлиста Spotify")
+    return spotify_embed.playlist(playlist_id)
 
 
 @app.get(PREFIX + "/deezer/playlists/{playlist_id}", response_model=YouTubePlaylistOut)

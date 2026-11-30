@@ -9,6 +9,7 @@ struct YouTubeQuickSearchSheet: View {
     @FocusState private var isFieldFocused: Bool
     @State private var playlistSelection: YouTubePlaylistSelection?
     @State private var deezerSelection: YouTubePlaylistSelection?
+    @State private var spotifySelection: YouTubePlaylistSelection?
 
     var body: some View {
         NavigationStack {
@@ -31,6 +32,9 @@ struct YouTubeQuickSearchSheet: View {
         .sheet(item: $playlistSelection) { selection in
             YouTubePlaylistSheet(playlistID: selection.id)
         }
+        .sheet(item: $spotifySelection) { selection in
+            PlaylistImportSheet(spotifyPlaylistID: selection.id)
+        }
         .sheet(item: $deezerSelection) { selection in
             DeezerPlaylistSheet(playlistID: selection.id)
         }
@@ -52,7 +56,9 @@ struct YouTubeQuickSearchSheet: View {
                 .submitLabel(.search)
                 .focused($isFieldFocused)
                 .onSubmit {
-                    if let id = SearchViewModel.youtubePlaylistID(from: model.query) {
+                    if let id = SearchViewModel.spotifyPlaylistID(from: model.query) {
+                        spotifySelection = YouTubePlaylistSelection(id: id)
+                    } else if let id = SearchViewModel.youtubePlaylistID(from: model.query) {
                         playlistSelection = YouTubePlaylistSelection(id: id)
                     } else if let id = SearchViewModel.deezerPlaylistID(from: model.query) {
                         deezerSelection = YouTubePlaylistSelection(id: id)

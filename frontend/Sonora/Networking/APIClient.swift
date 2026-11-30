@@ -78,6 +78,10 @@ final class APIClient: MusicAPI {
         try await fetch(APIEndpoint(method: .get, path: APIPath.youtubePlaylist(id)))
     }
 
+    func spotifyPlaylist(id: String) async throws -> YouTubePlaylist {
+        try await fetch(APIEndpoint(method: .get, path: "spotify/playlists/\(id)"))
+    }
+
     func deezerPlaylist(id: String) async throws -> YouTubePlaylist {
         try await fetch(APIEndpoint(method: .get, path: "deezer/playlists/\(id)"))
     }
