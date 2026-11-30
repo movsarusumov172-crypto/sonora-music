@@ -4,13 +4,15 @@ import SwiftUI
 ///
 /// Порядок и названия полок — как их отдаёт YouTube Music, без перестановок.
 struct YouTubeMusicHomeSection: View {
+    /// Микс, открытый списком песен. Переход объявлен в `HomeView` вне ленивого списка:
+    /// внутри `LazyVStack` SwiftUI может выгрузить его вместе с секцией.
+    @Binding var openedMix: OpenedMix?
+
     @Environment(YouTubeMusicHomeStore.self) private var store
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.expandPlayer) private var expandPlayer
     /// Видео, открытое на просмотр: показывается отсюда, чтобы не закрылось при обновлении.
     @State private var openedSong: OpenedYouTubeSong?
-    /// Микс, открытый списком песен.
-    @State private var openedMix: OpenedMix?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
@@ -20,7 +22,6 @@ struct YouTubeMusicHomeSection: View {
                     onRetry: { Task { await store.load(refresh: true) } },
                     onDismiss: { store.dismissError() }
                 )
-                .padding(.horizontal, Spacing.medium)
             }
             if store.shelves.isEmpty && store.isLoading {
                 ProgressView("Загружаем YouTube Music")
@@ -33,9 +34,6 @@ struct YouTubeMusicHomeSection: View {
         }
         .fullScreenCover(item: $openedSong) { song in
             YouTubePlayerSheet(result: song.result, in: song.queue)
-        }
-        .navigationDestination(item: $openedMix) { mix in
-            DiscoverCategoryView(category: mix.category, items: mix.songs)
         }
     }
 
@@ -100,7 +98,7 @@ struct YouTubeMusicHomeSection: View {
 }
 
 /// Микс, открытый списком песен.
-private struct OpenedMix: Hashable {
+struct OpenedMix: Hashable {
     let category: DiscoverCategory
     let songs: [SearchResult]
 }

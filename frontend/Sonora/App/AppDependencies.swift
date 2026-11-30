@@ -191,7 +191,7 @@ final class AppDependencies {
     func serverDidChange() async {
         library.removeCachedSnapshot()
         // У другого сервера свой аккаунт YouTube Music: старая главная не его.
-        youtubeMusic.removeCachedSnapshot()
+        youtubeMusic.forgetAccount()
         history.markStale()
         await refreshAll()
     }

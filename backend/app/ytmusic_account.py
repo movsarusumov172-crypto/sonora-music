@@ -32,7 +32,10 @@ logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api/v1/ytmusic"
 ORIGIN = "https://music.youtube.com"
-REQUIRED_COOKIE_PART = "SAPISID"
+# ytmusicapi считает подпись запросов из этого cookie: без него вход не работает.
+REQUIRED_COOKIE_NAME = "__Secure-3PAPISID"
+# Так ytmusicapi сообщает об отказе YouTube: вход устарел или cookie чужой.
+AUTH_REJECTED_MARKERS = ("HTTP 401", "HTTP 403")
 LANGUAGE = "ru"
 HOME_SHELVES_LIMIT = 12
 HOME_CACHE_SECONDS = 30 * 60
@@ -63,17 +66,24 @@ def connect(payload: YouTubeMusicCookieInput):
     cookie = payload.cookie.strip()
     if cookie.lower().startswith("cookie:"):
         cookie = cookie.split(":", 1)[1].strip()
-    if REQUIRED_COOKIE_PART not in cookie:
+    try:
+        headers = _browser_headers(cookie)
+    except (KeyError, ValueError) as error:
         raise HTTPException(
-            422, "В cookie нет SAPISID: скопировано не то значение или вход не выполнен"
-        )
-    headers = _browser_headers(cookie)
+            422,
+            f"В cookie нет {REQUIRED_COOKIE_NAME}: скопируйте строку cookie целиком "
+            "из запроса music.youtube.com, войдя в аккаунт",
+        ) from error
     try:
         YTMusic(headers, language=LANGUAGE).get_home(limit=1)
     except Exception as error:
-        logger.warning("YouTube Music не принял cookie: %s", type(error).__name__)
+        logger.warning("Проверка cookie YouTube Music не прошла: %s", type(error).__name__)
+        if _is_auth_rejection(error):
+            raise HTTPException(
+                422, "YouTube Music не принял cookie: войдите заново и скопируйте его ещё раз"
+            ) from error
         raise HTTPException(
-            422, "YouTube Music не принял cookie: войдите заново и скопируйте его ещё раз"
+            502, "YouTube Music не ответил при проверке cookie, попробуйте ещё раз позже"
         ) from error
     _write_private(auth_file(), json.dumps(headers, ensure_ascii=True))
     _clear_home_cache()
@@ -93,12 +103,15 @@ def home(refresh: bool = False):
     global _home_cache
     with _home_lock:
         cached = _home_cache
-        if not refresh and cached and time.monotonic() - cached[0] < HOME_CACHE_SECONDS:
-            return cached[1]
-        raw_shelves = _call(lambda client: client.get_home(limit=HOME_SHELVES_LIMIT))
-        result = {"shelves": [shelf for shelf in map(_shelf, enumerate(raw_shelves)) if shelf]}
+    if not refresh and cached and time.monotonic() - cached[0] < HOME_CACHE_SECONDS:
+        return cached[1]
+    # Запрос к YouTube идёт без замка: он долгий, а подключение и отключение аккаунта
+    # не должны его ждать. Два одновременных обновления просто сходят в YouTube дважды.
+    raw_shelves = _call(lambda client: client.get_home(limit=HOME_SHELVES_LIMIT))
+    result = {"shelves": [shelf for shelf in map(_shelf, enumerate(raw_shelves)) if shelf]}
+    with _home_lock:
         _home_cache = (time.monotonic(), result)
-        return result
+    return result
 
 
 @router.get(API_PREFIX + "/playlists/{playlist_id}", response_model=YouTubePlaylistOut)
@@ -150,10 +163,20 @@ def _call(request):
     except Exception as error:
         # ytmusicapi бросает разные исключения: от разбора ответа до HTTP 401/403.
         logger.warning("Запрос к YouTube Music не удался: %s", type(error).__name__)
+        if _is_auth_rejection(error):
+            # 409, а не 502: запасной путь через радио не должен подменять устаревший вход.
+            raise HTTPException(
+                409, "Вход в YouTube Music устарел: вставьте новый cookie в настройках"
+            ) from error
         raise HTTPException(
             502,
             "YouTube Music не ответил. Если ошибка повторяется, подключите аккаунт заново",
         ) from error
+
+
+def _is_auth_rejection(error: Exception) -> bool:
+    text = str(error)
+    return any(marker in text for marker in AUTH_REJECTED_MARKERS)
 
 
 def _browser_headers(cookie: str) -> dict[str, str]:
@@ -191,12 +214,15 @@ def _shelf(indexed: tuple[int, dict]) -> dict | None:
         return None
     songs = []
     playlists = []
+    # Одна песня дважды на полке дала бы два одинаковых id в списке приложения.
+    seen_video_ids = set()
     for item in raw.get("contents") or []:
         if not isinstance(item, dict):
             continue
         if item.get("videoId"):
             song = _home_song(item)
-            if song:
+            if song and song["source_id"] not in seen_video_ids:
+                seen_video_ids.add(song["source_id"])
                 songs.append(song)
         elif item.get("playlistId"):
             card = _playlist_card(item)

@@ -13,7 +13,7 @@ struct MiniPlayerView: View {
 
     var body: some View {
         if let track = playback.currentTrack {
-            MiniPlayerRow(track: track, artworkSide: ArtworkSize.miniPlayer)
+            MiniPlayerRow(track: track, artworkSide: ArtworkSize.miniPlayer, onExpand: onExpand)
                 .padding(.horizontal, Spacing.small)
                 .padding(.vertical, Spacing.xSmall)
                 .overlay(alignment: .bottom) {
@@ -46,12 +46,13 @@ struct MiniPlayerView: View {
 struct MiniPlayerRow: View {
     let track: Track
     let artworkSide: CGFloat
+    let onExpand: () -> Void
 
     @Environment(AudioPlaybackManager.self) private var playback
 
     var body: some View {
         HStack(spacing: Spacing.small) {
-            SwipeableTrackInfo(track: track, artworkSide: artworkSide)
+            SwipeableTrackInfo(track: track, artworkSide: artworkSide, onSwipeUp: onExpand)
 
             PlayPauseButton()
             Button {
@@ -73,9 +74,13 @@ struct MiniPlayerRow: View {
 private struct SwipeableTrackInfo: View {
     let track: Track
     let artworkSide: CGFloat
+    /// Свайп вверх открывает плеер. Жест мини-плеера этот участок не получает: дочерний
+    /// жест перехватывает касание раньше, поэтому вертикаль разбирается здесь же.
+    let onSwipeUp: () -> Void
 
     /// Сколько нужно протянуть пальцем, чтобы песня переключилась.
     static let skipDistance: CGFloat = 60
+    static let expandDistance: CGFloat = 30
     /// На таком сдвиге надпись почти прозрачна: видно, что песня уходит.
     static let fadeDistance: CGFloat = 160
     static let minimumOpacity = 0.35
@@ -99,7 +104,11 @@ private struct SwipeableTrackInfo: View {
             .accessibilityElement(children: .combine)
             .accessibilityHint("Открывает плеер. Смахните, чтобы переключить песню")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Следующая песня") { playback.skipToNext() }
+            .accessibilityAction(named: "Следующая песня") {
+                if playback.queue.hasNext {
+                    playback.skipToNext()
+                }
+            }
             .accessibilityAction(named: "Предыдущая песня") { playback.goToPreviousTrack() }
     }
 
@@ -137,6 +146,8 @@ private struct SwipeableTrackInfo: View {
                 case .toPrevious:
                     arrivalEdge = .leading
                     playback.goToPreviousTrack()
+                case .up:
+                    onSwipeUp()
                 case nil:
                     break
                 }
@@ -149,12 +160,15 @@ private struct SwipeableTrackInfo: View {
     private enum SwipeDirection {
         case toNext
         case toPrevious
+        case up
     }
 
     /// Песня переключается, если протянули достаточно далеко или смахнули быстро.
     private static func swipeDirection(of value: DragGesture.Value) -> SwipeDirection? {
         let distance = value.translation.width
-        guard abs(distance) > abs(value.translation.height) else { return nil }
+        guard abs(distance) > abs(value.translation.height) else {
+            return value.translation.height < -expandDistance ? .up : nil
+        }
         let predicted = value.predictedEndTranslation.width
         let flickDistance = skipDistance * 2
         if distance < -skipDistance || predicted < -flickDistance {
@@ -185,7 +199,8 @@ private struct MiniPlayerAccessory: View {
                 track: track,
                 artworkSide: placement == .inline
                     ? Self.inlineArtworkSide
-                    : Self.expandedArtworkSide
+                    : Self.expandedArtworkSide,
+                onExpand: onExpand
             )
             .padding(.horizontal, Spacing.small)
             .contentShape(Rectangle())

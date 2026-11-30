@@ -31,6 +31,10 @@ final class YouTubeMusicHomeStore {
 
     @ObservationIgnored private let api: MusicAPI
     @ObservationIgnored private let snapshotURL: URL?
+    /// Растёт при подключении, отключении и смене сервера: ответ загрузки, начатой раньше,
+    /// уже не о том аккаунте и выбрасывается.
+    @ObservationIgnored private var accountGeneration = 0
+    @ObservationIgnored private var runningLoad: Task<Void, Never>?
 
     init(api: MusicAPI, snapshotURL: URL? = nil) {
         self.api = api
@@ -38,17 +42,33 @@ final class YouTubeMusicHomeStore {
     }
 
     /// `refresh` — мимо кеша сервера: пользователь сам потянул главную вниз.
+    /// Пока идёт загрузка, повторный вызов ничего не делает.
     func load(refresh: Bool = false) async {
-        guard !isLoading else { return }
+        guard runningLoad == nil else { return }
+        // Задача сама снимает отметку о себе: тот, кто ждал её, сразу может начать новую.
+        // Она выполняется на главном акторе позже, поэтому отметка успевает встать.
+        let task = Task {
+            await self.performLoad(refresh: refresh)
+            self.runningLoad = nil
+        }
+        runningLoad = task
+        await task.value
+    }
+
+    private func performLoad(refresh: Bool) async {
         isLoading = true
         defer { isLoading = false }
+        let generation = accountGeneration
         do {
-            guard try await api.youtubeMusicAccount().connected else {
+            let isConnected = try await api.youtubeMusicAccount().connected
+            guard generation == accountGeneration else { return }
+            guard isConnected else {
                 showDisconnected()
                 return
             }
             account = .connected
             let home = try await api.youtubeMusicHome(refresh: refresh)
+            guard generation == accountGeneration else { return }
             shelves = home.shelves
             errorMessage = nil
             saveSnapshot()
@@ -56,6 +76,7 @@ final class YouTubeMusicHomeStore {
         } catch is CancellationError {
             return
         } catch {
+            guard generation == accountGeneration else { return }
             errorMessage = "Не удалось загрузить главную YouTube Music: "
                 + error.localizedDescription
         }
@@ -77,7 +98,9 @@ final class YouTubeMusicHomeStore {
                 return false
             }
             connectError = nil
+            accountGeneration += 1
             account = .connected
+            await waitForRunningLoad()
             await load(refresh: true)
             return true
         } catch {
@@ -89,6 +112,7 @@ final class YouTubeMusicHomeStore {
     func disconnect() async {
         do {
             try await api.disconnectYouTubeMusic()
+            accountGeneration += 1
             showDisconnected()
         } catch {
             errorMessage = "Не удалось отключить YouTube Music: \(error.localizedDescription)"
@@ -121,6 +145,21 @@ final class YouTubeMusicHomeStore {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    /// Сервер сменился: у нового свой аккаунт, прежняя главная к нему не относится.
+    func forgetAccount() {
+        accountGeneration += 1
+        account = .unknown
+        shelves = []
+        errorMessage = nil
+        removeCachedSnapshot()
+    }
+
+    /// Загрузка, начатая до подключения, завершится и выйдет по поколению; ждём её,
+    /// иначе новая загрузка не начнётся, пока идёт старая.
+    private func waitForRunningLoad() async {
+        await runningLoad?.value
     }
 
     // MARK: - Снимок на устройстве

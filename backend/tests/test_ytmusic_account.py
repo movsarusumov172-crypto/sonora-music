@@ -126,15 +126,55 @@ def test_cookie_without_sapisid_is_rejected(client):
     assert not ytmusic_account.auth_file().exists()
 
 
-def test_cookie_that_youtube_rejects_is_not_saved(client, monkeypatch):
-    def broken_home(self, limit=3):
-        raise RuntimeError("401")
+def test_cookie_without_signing_part_is_rejected_not_crashing(client):
+    response = client.put("/api/v1/ytmusic/account", json={"cookie": "VISITOR=1; SAPISID=abc/def"})
+    assert response.status_code == 422
+    assert "__Secure-3PAPISID" in response.json()["message"]
 
-    monkeypatch.setattr(FakeYTMusic, "get_home", broken_home)
+
+def test_cookie_that_youtube_rejects_is_not_saved(client, monkeypatch):
+    def rejected_home(self, limit=3):
+        raise RuntimeError("Server returned HTTP 401: Unauthorized")
+
+    monkeypatch.setattr(FakeYTMusic, "get_home", rejected_home)
     response = client.put("/api/v1/ytmusic/account", json={"cookie": COOKIE})
     assert response.status_code == 422
     assert COOKIE not in response.text
     assert not ytmusic_account.auth_file().exists()
+
+
+def test_network_failure_while_connecting_is_not_blamed_on_cookie(client, monkeypatch):
+    def unreachable_home(self, limit=3):
+        raise ConnectionError("timed out")
+
+    monkeypatch.setattr(FakeYTMusic, "get_home", unreachable_home)
+    response = client.put("/api/v1/ytmusic/account", json={"cookie": COOKIE})
+    assert response.status_code == 502
+    assert not ytmusic_account.auth_file().exists()
+
+
+def test_expired_login_is_reported_instead_of_radio(client, monkeypatch):
+    connect(client)
+
+    def expired(self, *args, **kwargs):
+        raise RuntimeError("Server returned HTTP 403: Forbidden")
+
+    monkeypatch.setattr(FakeYTMusic, "get_playlist", expired)
+    monkeypatch.setattr(FakeYTMusic, "get_watch_playlist", expired)
+    response = client.get("/api/v1/ytmusic/playlists/RDTMAK5uy_supermix")
+    assert response.status_code == 409
+
+
+def test_duplicate_song_on_shelf_is_listed_once(client, monkeypatch):
+    connect(client)
+    song = HOME[1]["contents"][0]
+    monkeypatch.setattr(
+        FakeYTMusic,
+        "get_home",
+        lambda self, limit=3: [{"title": "Дубли", "contents": [song, song]}],
+    )
+    shelves = client.get("/api/v1/ytmusic/home", params={"refresh": "true"}).json()["shelves"]
+    assert len(shelves[0]["songs"]) == 1
 
 
 def test_home_needs_connected_account(client):

@@ -16,6 +16,7 @@ struct HomeView: View {
     @Environment(AudioPlaybackManager.self) private var playback
     @Environment(\.appDependencies) private var dependencies
     @State private var isQuickSearchPresented = false
+    @State private var openedMix: OpenedMix?
 
     var body: some View {
         NavigationStack {
@@ -54,7 +55,7 @@ struct HomeView: View {
                     ContinueListeningCard()
                 }
                 if youtubeMusic.account == .connected {
-                    YouTubeMusicHomeSection()
+                    YouTubeMusicHomeSection(openedMix: $openedMix)
                 } else {
                     if youtubeMusic.account == .disconnected {
                         ConnectYouTubeMusicCard(onOpenSettings: onOpenSettings)
@@ -63,6 +64,9 @@ struct HomeView: View {
                 }
             }
             .padding(.vertical, Spacing.medium)
+        }
+        .navigationDestination(item: $openedMix) { mix in
+            DiscoverCategoryView(category: mix.category, items: mix.songs)
         }
         .refreshable {
             // Свайп вниз — мимо кеша сервера: свежая главная YouTube Music.

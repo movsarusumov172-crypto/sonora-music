@@ -49,8 +49,10 @@ final class YouTubeMusicHomeStoreTests: XCTestCase {
         XCTAssertEqual(store.account, .connected)
         XCTAssertEqual(store.shelves.map(\.title), ["Миксы для вас", "Находки дня"])
         XCTAssertNil(store.errorMessage)
-        // Подготовка звука уходит в фоне: ждём, пока задача дойдёт до сервера.
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // Подготовка звука уходит в фоне: ждём, пока задача дойдёт до сервера (до секунды).
+        for _ in 0..<100 where api.prefetchedVideoIDs.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         XCTAssertEqual(api.prefetchedVideoIDs, ["HbkC9qHA6wU"])
     }
 
@@ -161,6 +163,18 @@ final class YouTubeMusicHomeStoreTests: XCTestCase {
         XCTAssertEqual(api.youtubeMusicDisconnects, 1)
         XCTAssertEqual(store.account, .disconnected)
         XCTAssertTrue(store.shelves.isEmpty)
+    }
+
+    func testServerChangeForgetsPreviousAccount() async {
+        removeSnapshotAfterTest()
+        let store = YouTubeMusicHomeStore(api: connectedAPI(), snapshotURL: snapshotURL)
+        await store.load()
+
+        store.forgetAccount()
+
+        XCTAssertEqual(store.account, .unknown)
+        XCTAssertTrue(store.shelves.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: snapshotURL.path))
     }
 
     func testHomeDecodesServerResponse() async throws {
