@@ -106,9 +106,7 @@ struct SearchResultRow: View {
     private var playbackIndicator: some View {
         RowPlaybackIndicator(
             isCurrent: isCurrentTrack,
-            isLoading: isOpening || (isCurrentTrack && playback.isBuffering),
-            isPlaying: playback.isPlaying,
-            progress: playback.progress
+            isPlaying: playback.isPlaying
         )
     }
 
@@ -127,6 +125,13 @@ struct SearchResultRow: View {
         HStack(spacing: Spacing.small) {
             ArtworkView(searchResult: result, pointSize: ArtworkSize.row)
                 .frame(width: ArtworkSize.row, height: ArtworkSize.row)
+                .overlay {
+                    RowArtworkPlaybackStatus(
+                        isCurrent: isCurrentTrack,
+                        isLoading: isOpening || (isCurrentTrack && playback.isBuffering),
+                        progress: playback.progress
+                    )
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.title)
                     .lineLimit(1)
