@@ -45,6 +45,8 @@ enum SleepTimerOption: Hashable, Identifiable {
 struct PlaybackDependencies {
     let api: MusicAPI
     let offline: OfflineStorageManager
+    /// Песни с главной, скачанные заранее.
+    let homeAudio: HomeAudioCache
     let stateStore: PlaybackStateStore
     let nowPlaying: NowPlayingManager
     let audioSession: AudioSessionManager
@@ -78,6 +80,8 @@ final class AudioPlaybackManager {
     private(set) var sleepTimerEndDate: Date?
     var errorMessage: String?
     let progress = PlaybackProgress()
+    /// Громкость играющего звука для пульсации обложки; читается интерфейсом каждый кадр.
+    @ObservationIgnored let levelMeter = AudioLevelMeter()
 
     var currentTrack: Track? { queue.currentTrack }
 
@@ -473,6 +477,10 @@ final class AudioPlaybackManager {
             return localURL
         }
         if let videoID = track.youtubeVideoID {
+            if let prepared = dependencies.homeAudio.file(for: videoID) {
+                dependencies.homeAudio.markUsed(videoID)
+                return prepared
+            }
             if let cached = sessionAudioCache.file(for: videoID) {
                 return cached
             }
@@ -509,6 +517,9 @@ final class AudioPlaybackManager {
         item.audioTimePitchAlgorithm = .spectral
         observe(item)
         player.replaceCurrentItem(with: item)
+        Task { [levelMeter] in
+            await levelMeter.attach(to: item)
+        }
         if request.startPosition > 0 {
             let time = CMTime(seconds: request.startPosition, preferredTimescale: 600)
             player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)

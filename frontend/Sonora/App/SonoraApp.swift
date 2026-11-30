@@ -64,6 +64,7 @@ extension View {
             .environment(dependencies.personalRecommendations)
             .environment(dependencies.quickSearch)
             .environment(dependencies.youtubeMusic)
+            .environment(dependencies.homeAudio)
             .environment(\.artworkCache, dependencies.artworkCache)
             .environment(\.appDependencies, dependencies)
     }

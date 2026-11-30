@@ -4,6 +4,7 @@ import SwiftUI
 struct StorageSettingsView: View {
     @Environment(SettingsViewModel.self) private var model
     @Environment(OfflineStorageManager.self) private var offline
+    @Environment(HomeAudioCache.self) private var homeAudio
     @Environment(\.appDependencies) private var dependencies
     @State private var isConfirmingCacheClear = false
     @State private var isConfirmingOfflineRemoval = false
@@ -56,6 +57,10 @@ struct StorageSettingsView: View {
     private var deviceSection: some View {
         Section {
             LabeledContent("Офлайн-песни", value: bytes(offline.totalBytes))
+            LabeledContent(
+                "Песни с главной заранее",
+                value: "\(homeAudio.fileCount), \(bytes(homeAudio.totalBytes))"
+            )
             LabeledContent("Кеш обложек", value: bytes(model.artworkCacheBytes))
             LabeledContent("Кеш медиатеки", value: bytes(model.metadataCacheBytes))
             LabeledContent("Всего", value: bytes(localTotal))
@@ -69,6 +74,10 @@ struct StorageSettingsView: View {
                 isConfirmingOfflineRemoval = true
             }
             .disabled(offline.savedTracks.isEmpty)
+            Button("Удалить песни с главной", role: .destructive) {
+                homeAudio.removeAll()
+            }
+            .disabled(homeAudio.fileCount == 0)
             if let cacheError {
                 Text(cacheError)
                     .foregroundStyle(.red)
@@ -77,7 +86,9 @@ struct StorageSettingsView: View {
             Text("На этом iPhone")
         } footer: {
             Text(
-                "Музыка играет потоком с сервера и не копируется на телефон целиком. "
+                "Песни, видные на главной YouTube Music, качаются на телефон заранее "
+                    + "(до \(bytes(HomeAudioCache.maxTotalBytes)), не в режиме экономии трафика) "
+                    + "и удаляются, если их не слушали 7 дней. Остальное играет потоком. "
                     + "Кеш обложек ограничен \(bytes(ArtworkCache.diskLimitBytes))."
             )
         }
@@ -103,7 +114,8 @@ struct StorageSettingsView: View {
     }
 
     private var localTotal: Int {
-        offline.totalBytes + model.artworkCacheBytes + model.metadataCacheBytes
+        offline.totalBytes + homeAudio.totalBytes + model.artworkCacheBytes
+            + model.metadataCacheBytes
     }
 
     private func usedFraction(_ storage: StorageInfo) -> Double {

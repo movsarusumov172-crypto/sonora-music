@@ -164,8 +164,9 @@ struct FullPlayerView: View {
         ArtworkView(track: track, pointSize: side, cornerRadius: CornerRadius.xLarge)
             .frame(width: side, height: side)
             .scaleEffect(playback.isPlaying ? 1 : Self.pausedArtworkScale)
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
             .animation(.sonoraSpring, value: playback.isPlaying)
+            .modifier(BeatPulse(meter: playback.levelMeter, isActive: playback.isPlaying))
+            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
     }
 
     private func titleRow(for track: Track) -> some View {

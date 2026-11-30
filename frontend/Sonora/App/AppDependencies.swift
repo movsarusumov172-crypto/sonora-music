@@ -27,6 +27,8 @@ final class AppDependencies {
     let quickSearch: YouTubeQuickSearchModel
     /// Главная: полки и миксы из личного аккаунта YouTube Music.
     let youtubeMusic: YouTubeMusicHomeStore
+    /// Песни с главной YouTube Music, скачанные заранее.
+    let homeAudio: HomeAudioCache
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
     let storageWarning: String?
     /// Контейнер SwiftData живёт столько же, сколько его `mainContext` в офлайн-хранилище.
@@ -37,6 +39,7 @@ final class AppDependencies {
         let playbackState: URL
         let artworkDirectory: URL
         let offlineDirectory: URL
+        let homeAudioDirectory: URL
         let listeningProfile: URL
         let discoverSnapshot: URL
         let youtubeMusicSnapshot: URL
@@ -61,11 +64,13 @@ final class AppDependencies {
             fileURL: locations.playbackState,
             isServerSyncEnabled: { [settings] in settings.syncPlaybackWithServer }
         )
+        let homeAudio = HomeAudioCache(api: api, directory: locations.homeAudioDirectory)
 
         self.settings = settings
         self.api = api
         self.artworkCache = artworkCache
         self.offline = offline
+        self.homeAudio = homeAudio
         modelContainer = container.container
         storageWarning = container.warning
         let library = LibraryStore(api: api, snapshotURL: locations.librarySnapshot)
@@ -106,6 +111,7 @@ final class AppDependencies {
             dependencies: PlaybackDependencies(
                 api: api,
                 offline: offline,
+                homeAudio: homeAudio,
                 stateStore: stateStore,
                 nowPlaying: NowPlayingManager(),
                 audioSession: AudioSessionManager(),
@@ -164,6 +170,9 @@ final class AppDependencies {
     func cleanUnusedDownloads() async {
         guard settings.isConfigured else { return }
         await offline.cleanUnused { [playback] id in playback.currentTrack?.id == id }
+        homeAudio.removeExpired { [playback] videoID in
+            playback.currentTrack?.youtubeVideoID == videoID
+        }
     }
 
     func refreshAll() async {
@@ -177,6 +186,8 @@ final class AppDependencies {
             libraryRefresh, historyRefresh, recommendationsRefresh, discoverRefresh,
             youtubeMusicRefresh
         )
+        // То, что видно на главной, качается на телефон заранее: нажатие — сразу звук.
+        homeAudio.keep(youtubeMusic.songsToKeepOffline)
         await personalRecommendations.refresh(
             listened: listeningProfile.profile.listenedTracks ?? [],
             serverHistory: history.recentTracks
@@ -261,6 +272,8 @@ final class AppDependencies {
             ),
             // Офлайн-треки — в Application Support: система не удаляет их при нехватке места.
             offlineDirectory: support.appendingPathComponent("Offline", isDirectory: true),
+            // Тоже в Application Support: запас на случай без сети система не должна стирать.
+            homeAudioDirectory: support.appendingPathComponent("HomeAudio", isDirectory: true),
             listeningProfile: support.appendingPathComponent("listening-profile.json"),
             discoverSnapshot: caches.appendingPathComponent("discover-snapshot.json"),
             youtubeMusicSnapshot: caches.appendingPathComponent("youtube-music-home.json")

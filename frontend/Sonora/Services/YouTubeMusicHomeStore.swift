@@ -19,6 +19,8 @@ final class YouTubeMusicHomeStore {
     static let prefetchPerShelf = 4
     /// Сервер принимает за раз не больше 50 песен для подготовки.
     static let maxPrefetchIDs = 50
+    /// Сколько песен с главной держать на телефоне: видимые плитки полок, примерно 150 МБ.
+    static let maxSongsToKeepOffline = 40
 
     private(set) var account: AccountState = .unknown
     private(set) var shelves: [YouTubeMusicShelf] = []
@@ -145,6 +147,18 @@ final class YouTubeMusicHomeStore {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    /// Песни, которые стоит скачать на телефон заранее: видимые плитки каждой полки,
+    /// без повторов, в порядке главной. Миксы не входят — в них сотни песен.
+    var songsToKeepOffline: [SearchResult] {
+        var seen = Set<String>()
+        var songs: [SearchResult] = []
+        for song in shelves.flatMap({ $0.songs.prefix(Self.prefetchPerShelf) })
+        where YouTubeListening.isListenable(song) && seen.insert(song.sourceID).inserted {
+            songs.append(song)
+        }
+        return Array(songs.prefix(Self.maxSongsToKeepOffline))
     }
 
     /// Сервер сменился: у нового свой аккаунт, прежняя главная к нему не относится.

@@ -165,6 +165,26 @@ final class YouTubeMusicHomeStoreTests: XCTestCase {
         XCTAssertTrue(store.shelves.isEmpty)
     }
 
+    func testOnlyVisibleTilesAreKeptOfflineWithoutRepeats() async {
+        let api = TestMusicAPI()
+        let ids = ["aaaaaaaaaa1", "aaaaaaaaaa2", "aaaaaaaaaa3", "aaaaaaaaaa4", "aaaaaaaaaa5"]
+        let firstShelf = ids.map { Self.song($0, videoID: $0) }
+        let repeatShelf = [Self.song("Повтор", videoID: ids[0]), Self.song("Без id", videoID: "x")]
+        api.onYouTubeMusicAccount = { YouTubeMusicAccount(connected: true) }
+        api.onYouTubeMusicHome = { _ in
+            YouTubeMusicHome(shelves: [
+                YouTubeMusicShelf(id: "a", title: "А", songs: firstShelf, playlists: [self.mix]),
+                YouTubeMusicShelf(id: "b", title: "Б", songs: repeatShelf, playlists: []),
+            ])
+        }
+        let store = YouTubeMusicHomeStore(api: api, snapshotURL: nil)
+        await store.load()
+
+        let kept = store.songsToKeepOffline.map(\.sourceID)
+
+        XCTAssertEqual(kept, Array(ids.prefix(YouTubeMusicHomeStore.prefetchPerShelf)))
+    }
+
     func testServerChangeForgetsPreviousAccount() async {
         removeSnapshotAfterTest()
         let store = YouTubeMusicHomeStore(api: connectedAPI(), snapshotURL: snapshotURL)
