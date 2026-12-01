@@ -1,11 +1,13 @@
 import hashlib
 import json
+import logging
 import re
 import secrets
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from anyio import from_thread
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -19,8 +21,11 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import (
+    audio_helper,
+    audio_stats,
     deezer,
     discover,
+    helper_imports,
     musicbrainz,
     related_artists,
     search_intent,
@@ -62,6 +67,7 @@ app.mount(
     name="web",
 )
 PREFIX = "/api/v1"
+logger = logging.getLogger(__name__)
 DB = Depends(get_db)
 UPLOAD_FILE = File(...)
 TITLE_FORM = Form(default=None, max_length=300)
@@ -703,6 +709,14 @@ def youtube_audio_prefetch(payload: YouTubeAudioPrefetchInput):
     return {"scheduled": youtube_audio.prefetch(video_ids)}
 
 
+@app.get(PREFIX + "/youtube/audio/stats")
+def youtube_audio_stats():
+    """Счётчики yt-dlp и потоков звука — для панели в терминале домашнего ПК."""
+    # Места для включённых песен и для подготовки заранее — вместе столько yt-dlp сразу.
+    slots = youtube_audio.PLAYBACK_RESOLVE_SLOTS + youtube_audio.PREFETCH_WORKERS
+    return audio_stats.snapshot(youtube_audio.waiting_count(), slots)
+
+
 # Заголовки ответа googlevideo, которые нужны AVPlayer для перемотки и буферизации.
 _PASSED_AUDIO_HEADERS = ("content-length", "content-range", "last-modified", "etag")
 
@@ -721,7 +735,7 @@ async def youtube_audio_stream(
     """
     _checked_video_id(video_id)
     verify_signature("ytaudio", video_id, exp, sig)
-    upstream = await _open_youtube_audio(video_id, request)
+    upstream = await _open_audio(video_id, request)
     headers = {
         name: upstream.headers[name] for name in _PASSED_AUDIO_HEADERS if name in upstream.headers
     }
@@ -731,16 +745,31 @@ async def youtube_audio_stream(
         return Response(status_code=upstream.status_code, headers=headers, media_type="audio/mp4")
 
     async def body():
+        audio_stats.stream_opened()
         try:
             async for chunk in upstream.aiter_bytes():
+                audio_stats.stream_sent(len(chunk))
                 yield chunk
         finally:
+            audio_stats.stream_closed()
             # Закрываем только ответ: соединение с YouTube остаётся для следующих кусков.
             await upstream.aclose()
 
     return StreamingResponse(
         body(), status_code=upstream.status_code, headers=headers, media_type="audio/mp4"
     )
+
+
+async def _open_audio(video_id: str, request: Request):
+    """Звук с домашнего ПК, если он на связи, иначе — как раньше, с VPS."""
+    if await audio_helper.is_available():
+        try:
+            return await audio_helper.open_stream(
+                video_id, request.method, request.headers.get("range")
+            )
+        except (audio_helper.HelperUnavailable, audio_helper.HelperRefused) as error:
+            logger.warning("Звук %s с ПК не получен, берём с VPS: %s", video_id, error)
+    return await _open_youtube_audio(video_id, request)
 
 
 async def _open_youtube_audio(video_id: str, request: Request):
@@ -810,6 +839,17 @@ def import_from_provider(payload: ImportInput, db: Session = DB):
     )
     db.add(job)
     db.commit()
+    # Эндпоинт синхронный и работает в потоке: ПК проверяется и задача ставится
+    # через цикл событий API, где живут соединения с ПК.
+    if payload.source == "youtube" and from_thread.run(audio_helper.is_available):
+        from_thread.run_sync(helper_imports.start, job.id, payload.source_id)
+        return {
+            "id": job.id,
+            "status": job.status,
+            "progress": job.progress,
+            "track_id": job.track_id,
+            "error": job.error,
+        }
     try:
         Queue("audio", connection=Redis.from_url(settings.redis_url)).enqueue(
             "app.media.process_youtube" if job.source == "youtube" else "app.media.process_import",

@@ -29,6 +29,10 @@ final class PhoneDownloadService {
     /// сеть здесь не опрашивается.
     static let checkInterval: Duration = .milliseconds(400)
     static let notFoundStatus = 404
+    /// Сколько песен из пачки качается одновременно. Когда на связи домашний ПК, сервер
+    /// и правда делает их параллельно; без ПК лишние просто ждут в очереди сервера,
+    /// который берёт по одной.
+    static let maxConcurrentDownloads = 10
 
     private(set) var phases: [String: Phase] = [:]
     private(set) var queuedKeys: Set<String> = []
@@ -40,6 +44,7 @@ final class PhoneDownloadService {
     @ObservationIgnored private let artworkCache: ArtworkCache
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var batchQueue: [SearchResult] = []
+    @ObservationIgnored private var batchInProgress: [SearchResult] = []
     @ObservationIgnored private var batchTask: Task<Void, Never>?
 
     init(
@@ -91,8 +96,8 @@ final class PhoneDownloadService {
         }
     }
 
-    /// Добавляет выбранные песни в последовательную очередь, чтобы не запускать
-    /// десятки одновременных загрузок на сервер и телефон.
+    /// Добавляет выбранные песни в очередь: одновременно идёт не больше
+    /// `maxConcurrentDownloads`, чтобы не запускать десятки загрузок на сервер и телефон.
     func downloadSelected(_ results: [SearchResult]) {
         for result in results {
             let key = result.importKey
@@ -109,16 +114,19 @@ final class PhoneDownloadService {
 
     private func runBatch() async {
         defer { batchTask = nil }
-        while !batchQueue.isEmpty && !Task.isCancelled {
-            let result = batchQueue.removeFirst()
-            queuedKeys.remove(result.importKey)
-            startDownload(result)
-            while phase(for: result)?.isActive == true && !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: Self.checkInterval)
-                } catch {
-                    return
-                }
+        while !Task.isCancelled {
+            batchInProgress.removeAll { phase(for: $0)?.isActive != true }
+            while batchInProgress.count < Self.maxConcurrentDownloads, !batchQueue.isEmpty {
+                let result = batchQueue.removeFirst()
+                queuedKeys.remove(result.importKey)
+                startDownload(result)
+                batchInProgress.append(result)
+            }
+            if batchQueue.isEmpty && batchInProgress.isEmpty { return }
+            do {
+                try await Task.sleep(for: Self.checkInterval)
+            } catch {
+                return
             }
         }
     }

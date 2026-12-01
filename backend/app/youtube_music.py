@@ -9,6 +9,7 @@ from contextlib import contextmanager
 
 import requests
 from ytmusicapi import YTMusic
+from ytmusicapi.exceptions import YTMusicError
 
 from app.providers import MAX_PLAYLIST_ITEMS, is_music_video
 from app.search_intent import CATEGORY_MUSIC, build_query, resolve
@@ -137,3 +138,21 @@ def music_item(row: dict) -> dict | None:
         "search_category": CATEGORY_MUSIC, "channel": artist, "published_at": None,
         "album": album.get("name") if isinstance(album, dict) else None, "release_year": None,
     }
+
+
+def song_details(video_id: str) -> tuple[str | None, str | None]:
+    """Название и исполнитель песни без запуска yt-dlp. Пустые — если YouTube не ответил."""
+    try:
+        with make_client() as client:
+            details = client.get_song(video_id).get("videoDetails") or {}
+    # ValueError: YouTube прислал страницу вместо JSON (например, при 429).
+    except (requests.RequestException, YTMusicError, KeyError, TypeError, ValueError) as error:
+        # Название не обязательно: без него песня возьмёт теги из файла.
+        logger.warning("YouTube Music song details failed: %s", type(error).__name__)
+        return None, None
+    title = details.get("title")
+    artist = details.get("author")
+    return (
+        title[:300] if isinstance(title, str) and title.strip() else None,
+        artist[:300] if isinstance(artist, str) and artist.strip() else None,
+    )

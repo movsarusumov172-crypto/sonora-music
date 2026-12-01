@@ -21,6 +21,8 @@ import yt_dlp
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
+from app import audio_stats
+from app.config import settings
 from app.media import YOUTUBE_AUDIO_FORMAT
 
 logger = logging.getLogger(__name__)
@@ -31,10 +33,11 @@ URL_TTL_SECONDS = 4 * 60 * 60
 # Сколько ссылок готовится заранее одновременно: каждая — запуск yt-dlp (и deno для
 # защиты YouTube), а у сервера 2 ядра. 15 одновременных запусков душили друг друга
 # так, что звук не приходил и за минуту (замер 2026-11-30), а вместе с другими сервисами
-# на VPS кончалась память и ядро убивало API. Заранее готовим по одной песне.
-PREFETCH_WORKERS = 1
-# Столько же — для песен, которые человек включил прямо сейчас; остальные ждут.
-PLAYBACK_RESOLVE_SLOTS = 2
+# на VPS кончалась память и ядро убивало API. Поэтому на VPS заранее готовим по одной
+# песне, а на домашнем ПК, который мощнее, число поднимают в его .env.
+PREFETCH_WORKERS = settings.youtube_prefetch_workers
+# Для песен, которые человек включил прямо сейчас; остальные ждут.
+PLAYBACK_RESOLVE_SLOTS = settings.youtube_resolve_slots
 # nginx-код «клиент ушёл»: песню уже переключили, звук никому не нужен.
 CLIENT_CLOSED_REQUEST = 499
 MAX_PREFETCH_IDS = 50
@@ -65,6 +68,8 @@ _executor = ThreadPoolExecutor(max_workers=PREFETCH_WORKERS, thread_name_prefix=
 
 
 _playback_slots = asyncio.Semaphore(PLAYBACK_RESOLVE_SLOTS)
+# Включённые песни, которые ждут свободного места для yt-dlp: для панели на ПК.
+_waiting_listeners = 0
 
 
 def is_valid_video_id(video_id: str) -> bool:
@@ -81,13 +86,27 @@ async def resolve_for_listener(
     не запускается: при быстром листании сервер иначе готовил бы песни, которые никто
     не дослушает.
     """
+    global _waiting_listeners
     cached = _fresh_cached(video_id)
     if cached:
         return cached
-    async with _playback_slots:
+    _waiting_listeners += 1
+    try:
+        await _playback_slots.acquire()
+    finally:
+        _waiting_listeners -= 1
+    try:
         if await is_gone():
             raise HTTPException(CLIENT_CLOSED_REQUEST, "Песню уже переключили")
         return await run_in_threadpool(resolve, video_id)
+    finally:
+        _playback_slots.release()
+
+
+def waiting_count() -> int:
+    """Песни в очереди на yt-dlp: заранее готовящиеся и включённые, но ждущие места."""
+    with _lock:
+        return len(_queued) + _waiting_listeners
 
 
 def _fresh_cached(video_id: str) -> AudioSource | None:
@@ -118,7 +137,13 @@ def resolve(video_id: str) -> AudioSource:
             event.wait(timeout=WAIT_FOR_OTHER_RESOLVE_SECONDS)
             continue
         try:
-            source = _extract(video_id)
+            started = audio_stats.resolve_started()
+            succeeded = False
+            try:
+                source = _extract(video_id)
+                succeeded = True
+            finally:
+                audio_stats.resolve_finished(started, succeeded)
             with _lock:
                 _cache[video_id] = source
                 _prune_cache()
