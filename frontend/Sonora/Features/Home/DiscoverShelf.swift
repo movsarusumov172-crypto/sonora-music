@@ -164,9 +164,13 @@ struct DiscoverSongTile: View {
     }
 
     /// Играет эта же песня: из YouTube звуком с сервера или уже скачанная в медиатеку.
+    /// У звука с сервера свой источник (`youtube_stream`), поэтому сверяем и его.
     private var isCurrent: Bool {
-        guard let current = playback.currentTrack else { return false }
-        return current.source == result.source && current.sourceID == result.sourceID
+        guard let current = playback.currentTrack, current.sourceID == result.sourceID else {
+            return false
+        }
+        return current.source == result.source
+            || (current.isRemoteYouTube && result.source == "youtube")
     }
 
     private func listen() {

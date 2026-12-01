@@ -78,9 +78,10 @@ struct FullPlayerView: View {
                 endPoint: .bottom
             )
         }
-        .ignoresSafeArea()
-        // Скругляется уже растянутый под статус-бар фон: иначе срезался бы его верх.
+        // Скругление до ignoresSafeArea: так оно растягивается вместе с фоном на весь экран.
+        // После него фон обрезался бы по безопасной зоне — сверху и снизу были бы полосы.
         .clipShape(RoundedRectangle(cornerRadius: draggedCornerRadius, style: .continuous))
+        .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: backgroundColor)
     }
 

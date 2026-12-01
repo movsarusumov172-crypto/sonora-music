@@ -14,9 +14,9 @@ struct RowPlaybackIndicator: View {
     }
 }
 
-/// Буферизация и положение текущей песни отображаются поверх её обложки:
-/// пока звук грузится — крутилка, потом тень кольца и фирменный цвет поверх, который
-/// идёт вслед за песней.
+/// Буферизация и положение текущей песни отображаются поверх её обложки: обложка
+/// затемняется, пока звук грузится — крутилка, потом тёмно-фиолетовое кольцо и яркий
+/// фирменный цвет поверх, который идёт вслед за песней.
 ///
 /// Положение песни читается здесь, а не передаётся снаружи: тогда каждую долю секунды
 /// перерисовывается только обложка играющей песни, а не весь список.
@@ -28,6 +28,9 @@ struct RowArtworkPlaybackStatus: View {
 
     /// Толщина кольца растёт вместе с ним: на большой плитке тонкое кольцо теряется.
     static let lineWidthRatio: CGFloat = 0.1
+    static let dimmingOpacity = 0.45
+    /// «Тень» фирменного цвета: видно, сколько песни осталось.
+    static let trackOpacity = 0.3
 
     @Environment(AudioPlaybackManager.self) private var playback
 
@@ -35,7 +38,7 @@ struct RowArtworkPlaybackStatus: View {
         if isCurrent || isLoading {
             ZStack {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.black.opacity(0.4))
+                    .fill(.black.opacity(Self.dimmingOpacity))
                 if isLoading {
                     ProgressView()
                         .tint(Color.accentColor)
@@ -52,7 +55,7 @@ struct RowArtworkPlaybackStatus: View {
         let lineWidth = max(3, ringDiameter * Self.lineWidthRatio)
         return ZStack {
             Circle()
-                .stroke(Color.gray.opacity(0.85), lineWidth: lineWidth)
+                .stroke(Color.accentColor.opacity(Self.trackOpacity), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: playback.progress.fraction)
                 .stroke(
