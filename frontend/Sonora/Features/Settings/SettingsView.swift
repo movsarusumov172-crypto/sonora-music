@@ -21,6 +21,7 @@ struct SettingsView: View {
                 connectionSection
                 if settings.isConfigured {
                     YouTubeMusicSettingsSection()
+                    HelperSettingsSection()
                 }
                 Section {
                     Toggle(

@@ -35,9 +35,12 @@ final class SettingsStore {
         static let theme = "settings.theme"
         static let syncPlayback = "settings.syncPlaybackWithServer"
         static let restorePlayback = "settings.restorePlaybackOnLaunch"
+        static let helperAddress = "settings.helperAddress"
     }
 
     static let tokenAccount = "server-token"
+    /// Токен домашнего ПК: у его сервера свой токен, не такой, как у VPS.
+    static let helperTokenAccount = "helper-token"
 
     /// Адрес в нормализованном виде, как он сохранён.
     private(set) var serverAddress: String
@@ -45,6 +48,9 @@ final class SettingsStore {
     private(set) var connection: ServerConnection?
     /// Ошибка чтения Keychain при запуске: показывается на экране настроек.
     private(set) var keychainError: String?
+    /// Домашний ПК-помощник: в одной сети с ним звук YouTube идёт с него, а не с VPS.
+    private(set) var helperAddress: String
+    private(set) var helperConnection: ServerConnection?
 
     var theme: AppTheme {
         didSet { defaults.set(theme.rawValue, forKey: Key.theme) }
@@ -63,11 +69,18 @@ final class SettingsStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let keychain: KeychainService
     @ObservationIgnored private let connectionStore: ConnectionStore
+    @ObservationIgnored private let helperConnectionStore: ConnectionStore
 
-    init(defaults: UserDefaults, keychain: KeychainService, connectionStore: ConnectionStore) {
+    init(
+        defaults: UserDefaults,
+        keychain: KeychainService,
+        connectionStore: ConnectionStore,
+        helperConnectionStore: ConnectionStore = ConnectionStore()
+    ) {
         self.defaults = defaults
         self.keychain = keychain
         self.connectionStore = connectionStore
+        self.helperConnectionStore = helperConnectionStore
 
         // Пока адрес не сохраняли, его нет: экран настроек покажет пустое поле.
         let savedAddress = defaults.string(forKey: Key.serverAddress) ?? ""
@@ -87,8 +100,42 @@ final class SettingsStore {
         hasToken = !(token ?? "").isEmpty
         let initialConnection = Self.makeConnection(address: savedAddress, token: token)
         connection = initialConnection
-        keychainError = tokenReadError
         connectionStore.update(initialConnection)
+
+        let savedHelperAddress = defaults.string(forKey: Key.helperAddress) ?? ""
+        helperAddress = savedHelperAddress
+        let helperToken: String?
+        do {
+            helperToken = try keychain.readString(account: Self.helperTokenAccount)
+        } catch {
+            helperToken = nil
+            tokenReadError = "Не удалось прочитать токен ПК: \(error.localizedDescription)"
+        }
+        helperConnection = Self.makeConnection(address: savedHelperAddress, token: helperToken)
+        helperConnectionStore.update(helperConnection)
+        keychainError = tokenReadError
+    }
+
+    /// Сохраняет адрес и токен домашнего ПК. `token: nil` — оставить сохранённый.
+    func saveHelper(address: String, token: String?) throws {
+        let baseURL = try ServerAddress.normalize(address)
+        let trimmedToken = token?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let trimmedToken, !trimmedToken.isEmpty {
+            try keychain.save(trimmedToken, account: Self.helperTokenAccount)
+        }
+        let storedToken = try keychain.readString(account: Self.helperTokenAccount)
+        helperAddress = baseURL.absoluteString
+        defaults.set(helperAddress, forKey: Key.helperAddress)
+        helperConnection = Self.makeConnection(address: helperAddress, token: storedToken)
+        helperConnectionStore.update(helperConnection)
+    }
+
+    func removeHelper() throws {
+        try keychain.delete(account: Self.helperTokenAccount)
+        defaults.removeObject(forKey: Key.helperAddress)
+        helperAddress = ""
+        helperConnection = nil
+        helperConnectionStore.update(nil)
     }
 
     var isConfigured: Bool { connection != nil }

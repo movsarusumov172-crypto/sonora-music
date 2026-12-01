@@ -21,15 +21,16 @@ final class HomeAudioCache {
     /// Песня скачалась: по ней заранее строится карта подсветки с «комбо».
     @ObservationIgnored var onFileReady: ((String, URL) -> Void)?
 
-    @ObservationIgnored private let api: MusicAPI
+    /// Ссылки на звук: дома — с ПК, иначе с VPS.
+    @ObservationIgnored private let audioLinks: YouTubeAudioRouter
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private var pending: [String] = []
     @ObservationIgnored private var activeDownloads = 0
     @ObservationIgnored private let logger = Logger(subsystem: "Sonora", category: "HomeAudio")
 
-    init(api: MusicAPI, directory: URL) {
-        self.api = api
+    init(audioLinks: YouTubeAudioRouter, directory: URL) {
+        self.audioLinks = audioLinks
         self.directory = directory
         let configuration = URLSessionConfiguration.default
         // В режиме экономии трафика заранее ничего не качаем.
@@ -118,7 +119,7 @@ final class HomeAudioCache {
             return
         }
         do {
-            let link = try await api.youtubeAudioLink(videoID: videoID)
+            let link = try await audioLinks.audioLink(videoID: videoID)
             try FileManager.default.createDirectory(
                 at: stagingDirectory, withIntermediateDirectories: true
             )
@@ -134,6 +135,8 @@ final class HomeAudioCache {
         } catch {
             // Заранее — это только ускорение: при нажатии песня всё равно сыграет потоком.
             logger.info("Песня \(videoID) не скачалась заранее: \(error.localizedDescription)")
+            // Если звук отдавал домашний ПК, следующие песни пойдут через VPS.
+            audioLinks.streamFailed(videoID: videoID)
         }
     }
 

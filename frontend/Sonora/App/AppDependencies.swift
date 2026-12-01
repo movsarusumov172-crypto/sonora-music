@@ -31,6 +31,8 @@ final class AppDependencies {
     let homeAudio: HomeAudioCache
     /// Карты подсветки скачанных песен.
     let glowTimelines: GlowTimelineStore
+    /// Звук YouTube: с домашнего ПК, если он рядом, иначе с VPS.
+    let youtubeAudio: YouTubeAudioRouter
     /// Не удалось открыть хранилище офлайн-треков на диске — работаем во временном.
     let storageWarning: String?
     /// Контейнер SwiftData живёт столько же, сколько его `mainContext` в офлайн-хранилище.
@@ -48,7 +50,12 @@ final class AppDependencies {
         let youtubeMusicSnapshot: URL
     }
 
-    private init(api: MusicAPI, settings: SettingsStore, storeInMemory: Bool) {
+    private init(
+        api: MusicAPI,
+        helperAPI: MusicAPI,
+        settings: SettingsStore,
+        storeInMemory: Bool
+    ) {
         let locations = Self.makeLocations()
         Self.removeLegacyArtworkCaches()
         let container = Self.makeModelContainer(inMemory: storeInMemory)
@@ -67,7 +74,17 @@ final class AppDependencies {
             fileURL: locations.playbackState,
             isServerSyncEnabled: { [settings] in settings.syncPlaybackWithServer }
         )
-        let homeAudio = HomeAudioCache(api: api, directory: locations.homeAudioDirectory)
+        let youtubeAudio = YouTubeAudioRouter(
+            server: api,
+            helper: helperAPI,
+            isHelperConfigured: { [settings] in settings.helperConnection != nil },
+            probe: { [settings] in await HelperProbe.isReachable(settings.helperConnection) }
+        )
+        self.youtubeAudio = youtubeAudio
+        let homeAudio = HomeAudioCache(
+            audioLinks: youtubeAudio,
+            directory: locations.homeAudioDirectory
+        )
         let glowTimelines = GlowTimelineStore(directory: locations.glowTimelineDirectory)
         // Песни с главной разбираются сразу после загрузки — до того, как их включат.
         homeAudio.onFileReady = { videoID, url in
@@ -119,6 +136,7 @@ final class AppDependencies {
         playback = AudioPlaybackManager(
             dependencies: PlaybackDependencies(
                 api: api,
+                youtubeAudio: youtubeAudio,
                 offline: offline,
                 homeAudio: homeAudio,
                 glowTimelines: glowTimelines,
@@ -134,13 +152,16 @@ final class AppDependencies {
     /// Рабочая конфигурация: настоящий сервер из настроек.
     static func live() -> AppDependencies {
         let connectionStore = ConnectionStore()
+        let helperConnectionStore = ConnectionStore()
         let settings = SettingsStore(
             defaults: .standard,
             keychain: KeychainService(service: keychainService),
-            connectionStore: connectionStore
+            connectionStore: connectionStore,
+            helperConnectionStore: helperConnectionStore
         )
         return AppDependencies(
             api: APIClient(connectionStore: connectionStore),
+            helperAPI: APIClient(connectionStore: helperConnectionStore),
             settings: settings,
             storeInMemory: false
         )
@@ -155,7 +176,9 @@ final class AppDependencies {
             keychain: KeychainService(service: keychainService + ".preview"),
             connectionStore: ConnectionStore()
         )
-        return AppDependencies(api: MockAPIClient(), settings: settings, storeInMemory: true)
+        // ПК-помощник в Preview не настроен: роутер всегда берёт звук у демо-сервера.
+        let api = MockAPIClient()
+        return AppDependencies(api: api, helperAPI: api, settings: settings, storeInMemory: true)
     }
     #endif
 

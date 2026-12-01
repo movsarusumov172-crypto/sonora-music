@@ -44,6 +44,8 @@ enum SleepTimerOption: Hashable, Identifiable {
 /// Сервисы, с которыми работает плеер.
 struct PlaybackDependencies {
     let api: MusicAPI
+    /// Звук YouTube: с домашнего ПК, если он рядом, иначе с VPS.
+    let youtubeAudio: YouTubeAudioRouter
     let offline: OfflineStorageManager
     /// Песни с главной, скачанные заранее.
     let homeAudio: HomeAudioCache
@@ -537,7 +539,7 @@ final class AudioPlaybackManager {
             if let cached = sessionAudioCache.file(for: videoID) {
                 return cached
             }
-            return try await dependencies.api.youtubeAudioLink(videoID: videoID).streamURL
+            return try await dependencies.youtubeAudio.audioLink(videoID: videoID).streamURL
         }
         return try await dependencies.api.streamLink(trackID: track.id).streamURL
     }
@@ -550,10 +552,10 @@ final class AudioPlaybackManager {
             .prefix(Self.youtubePrefetchCount)
             .compactMap(\.track.youtubeVideoID)
         guard !videoIDs.isEmpty else { return }
-        let api = dependencies.api
+        let youtubeAudio = dependencies.youtubeAudio
         Task { [weak self] in
             do {
-                try await api.prefetchYouTubeAudio(videoIDs: videoIDs)
+                try await youtubeAudio.prefetch(videoIDs: videoIDs)
             } catch {
                 // Только ускорение: без него следующая песня просто начнётся медленнее.
                 let reason = error.localizedDescription
@@ -682,6 +684,10 @@ final class AudioPlaybackManager {
     /// с того же места. Попыток ограниченное число — без бесконечных повторов.
     private func handleStreamFailure(_ message: String?) {
         guard let track = currentTrack else { return }
+        if let videoID = track.youtubeVideoID {
+            // Если звук отдавал домашний ПК, следующая попытка пойдёт через VPS.
+            dependencies.youtubeAudio.streamFailed(videoID: videoID)
+        }
         let isLocalFile = dependencies.offline.localFileURL(for: track.id) != nil
         if !isLocalFile && recoveryAttempts < Self.maxStreamRecoveryAttempts {
             recoveryAttempts += 1
