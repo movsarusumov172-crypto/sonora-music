@@ -14,6 +14,12 @@ struct TrackRow: View {
         HStack(spacing: Spacing.small) {
             ArtworkView(track: track, pointSize: ArtworkSize.row)
                 .frame(width: ArtworkSize.row, height: ArtworkSize.row)
+                .overlay {
+                    RowArtworkPlaybackStatus(
+                        isCurrent: isCurrent,
+                        isLoading: isCurrent && playback.isBuffering
+                    )
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .font(.body)

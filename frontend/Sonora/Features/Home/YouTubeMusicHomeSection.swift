@@ -10,7 +10,6 @@ struct YouTubeMusicHomeSection: View {
 
     @Environment(YouTubeMusicHomeStore.self) private var store
     @Environment(AudioPlaybackManager.self) private var playback
-    @Environment(\.expandPlayer) private var expandPlayer
     /// Видео, открытое на просмотр: показывается отсюда, чтобы не закрылось при обновлении.
     @State private var openedSong: OpenedYouTubeSong?
 
@@ -65,9 +64,9 @@ struct YouTubeMusicHomeSection: View {
 
     /// Песня играет в нашем плеере звуком с сервера; остальные песни полки — в очереди.
     private func listen(_ song: SearchResult, in songs: [SearchResult]) {
-        if YouTubeListeningAction.play(song, in: songs, playback: playback) {
-            expandPlayer()
-        } else {
+        // Плеер не открываем: песня играет, а на её обложке видно загрузку и ход песни.
+        // Полный плеер открывается из мини-плеера.
+        if !YouTubeListeningAction.play(song, in: songs, playback: playback) {
             openedSong = OpenedYouTubeSong(result: song, queue: songs)
         }
     }
@@ -76,7 +75,6 @@ struct YouTubeMusicHomeSection: View {
         guard let songs = await store.songs(of: card) else { return }
         if shuffled {
             playback.shufflePlay(YouTubeListening.tracks(for: songs))
-            expandPlayer()
         } else if let first = songs.first {
             listen(first, in: songs)
         }

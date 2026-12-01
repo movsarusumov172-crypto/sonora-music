@@ -128,8 +128,7 @@ struct SearchResultRow: View {
                 .overlay {
                     RowArtworkPlaybackStatus(
                         isCurrent: isCurrentTrack,
-                        isLoading: isOpening || (isCurrentTrack && playback.isBuffering),
-                        progress: playback.progress
+                        isLoading: isOpening || (isCurrentTrack && playback.isBuffering)
                     )
                 }
             VStack(alignment: .leading, spacing: 2) {

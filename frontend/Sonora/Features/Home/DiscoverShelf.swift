@@ -9,7 +9,6 @@ struct DiscoverShelvesView: View {
     @Environment(PersonalRecommendations.self) private var personal
     @Environment(ListeningProfileStore.self) private var profile
     @Environment(AudioPlaybackManager.self) private var playback
-    @Environment(\.expandPlayer) private var expandPlayer
     /// Видео, открытое на просмотр. Показывается отсюда, а не из плитки: если подборка
     /// обновится и плитка исчезнет, открытое видео не закроется.
     @State private var openedSong: OpenedYouTubeSong?
@@ -69,9 +68,9 @@ struct DiscoverShelvesView: View {
 
     /// Песня играет в нашем плеере звуком с сервера; остальные песни подборки — в очереди.
     private func listen(_ song: SearchResult, in items: [SearchResult]) {
-        if YouTubeListeningAction.play(song, in: items, playback: playback) {
-            expandPlayer()
-        } else {
+        // Плеер не открываем: песня играет, а на её обложке видно загрузку и ход песни.
+        // Полный плеер открывается из мини-плеера.
+        if !YouTubeListeningAction.play(song, in: items, playback: playback) {
             openedSong = OpenedYouTubeSong(result: song, queue: items)
         }
     }
@@ -119,7 +118,10 @@ struct DiscoverSongTile: View {
     let onListen: () -> Void
     let onWatch: () -> Void
 
+    static let ringDiameter: CGFloat = 64
+
     @Environment(ListeningProfileStore.self) private var profile
+    @Environment(AudioPlaybackManager.self) private var playback
 
     var body: some View {
         Button(action: listen) {
@@ -130,6 +132,14 @@ struct DiscoverSongTile: View {
                     cornerRadius: CornerRadius.medium
                 )
                 .frame(maxWidth: .infinity)
+                .overlay {
+                    RowArtworkPlaybackStatus(
+                        isCurrent: isCurrent,
+                        isLoading: isCurrent && playback.isBuffering,
+                        cornerRadius: CornerRadius.medium,
+                        ringDiameter: Self.ringDiameter
+                    )
+                }
                 .overlay(alignment: .topTrailing) {
                     YouTubeDownloadBadge(result: result)
                         .padding(Spacing.xxSmall)
@@ -153,7 +163,17 @@ struct DiscoverSongTile: View {
         }
     }
 
+    /// Играет эта же песня: из YouTube звуком с сервера или уже скачанная в медиатеку.
+    private var isCurrent: Bool {
+        guard let current = playback.currentTrack else { return false }
+        return current.source == result.source && current.sourceID == result.sourceID
+    }
+
     private func listen() {
+        if isCurrent {
+            playback.togglePlayPause()
+            return
+        }
         profile.recordYouTubePlay(result, categoryID: categoryID)
         onListen()
     }

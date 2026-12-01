@@ -137,7 +137,7 @@ struct YouTubePlaylistSheet: View {
                     YouTubePlayerSheet(results: selectedItems)
                 }
             } footer: {
-                Text("Песни скачиваются по очереди: сначала на сервер, затем на телефон.")
+                Text("Песни скачиваются по 10 сразу: сначала на сервер, затем на телефон.")
             }
         }
         .listStyle(.insetGrouped)

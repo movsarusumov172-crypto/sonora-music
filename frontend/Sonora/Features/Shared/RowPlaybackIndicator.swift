@@ -14,36 +14,53 @@ struct RowPlaybackIndicator: View {
     }
 }
 
-/// Буферизация и положение текущей песни отображаются поверх её обложки.
+/// Буферизация и положение текущей песни отображаются поверх её обложки:
+/// пока звук грузится — крутилка, потом тень кольца и фирменный цвет поверх, который
+/// идёт вслед за песней.
+///
+/// Положение песни читается здесь, а не передаётся снаружи: тогда каждую долю секунды
+/// перерисовывается только обложка играющей песни, а не весь список.
 struct RowArtworkPlaybackStatus: View {
     let isCurrent: Bool
     let isLoading: Bool
-    let progress: PlaybackProgress
+    var cornerRadius: CGFloat = CornerRadius.small
+    var ringDiameter: CGFloat = 30
+
+    /// Толщина кольца растёт вместе с ним: на большой плитке тонкое кольцо теряется.
+    static let lineWidthRatio: CGFloat = 0.1
+
+    @Environment(AudioPlaybackManager.self) private var playback
 
     var body: some View {
         if isCurrent || isLoading {
             ZStack {
-                RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(.black.opacity(0.4))
                 if isLoading {
                     ProgressView()
                         .tint(Color.accentColor)
+                        .controlSize(ringDiameter > 40 ? .large : .regular)
                 } else {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.gray.opacity(0.85), lineWidth: 3)
-                        Circle()
-                            .trim(from: 0, to: progress.fraction)
-                            .stroke(
-                                Color.accentColor,
-                                style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 30, height: 30)
+                    progressRing
                 }
             }
             .accessibilityHidden(true)
         }
+    }
+
+    private var progressRing: some View {
+        let lineWidth = max(3, ringDiameter * Self.lineWidthRatio)
+        return ZStack {
+            Circle()
+                .stroke(Color.gray.opacity(0.85), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: playback.progress.fraction)
+                .stroke(
+                    Color.accentColor,
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: ringDiameter, height: ringDiameter)
     }
 }
